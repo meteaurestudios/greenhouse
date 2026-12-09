@@ -1,7 +1,7 @@
 [versions]
 
 # Android toolchain
-agp = "9.3.1"
+agp = "9.5.1"
 android-compileSdk = "37"
 android-minSdk = "29"
 android-targetSdk = "37"
@@ -10,7 +10,7 @@ ndk = "29.0.14206865"
 cmake = "3.22.1"
 
 # Kotlin
-kotlin = "2.1.0"
+kotlin = "2.2.10"
 coroutines = "1.9.0"
 
 # AndroidX
@@ -27,7 +27,7 @@ accompanist-permissions = "0.37.3"
 
 # Audio
 aap-core = "0.12.2"
-oboe = "1.11.0"
+oboe = "1.11.2"
 ktmidi = "0.12.0"
 compose-audio-controls = "0.7.3"
 
