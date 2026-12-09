@@ -15,11 +15,13 @@ import androidx.compose.ui.unit.dp
 import org.androidaudioplugin.greenhouse.device.aap.AapSlotDevice
 import org.androidaudioplugin.greenhouse.ui.HostViewModel
 import org.androidaudioplugin.greenhouse.ui.StudioRackViewMode
+import org.androidaudioplugin.greenhouse.ui.components.panelSurface
 import org.androidaudioplugin.greenhouse.ui.screens.rack.*
 import org.androidaudioplugin.greenhouse.ui.theme.StudioBackground
 
 private val RACK_OUTER_PADDING = 12.dp
 private val RACK_ELEMENT_SPACING = 10.dp
+private val FOLDED_PANEL_PADDING = 12.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,6 +33,9 @@ fun StudioRackScreen(
     onBannerHeightChanged: (Dp) -> Unit = {}
 ) {
     val density = LocalDensity.current
+    // The system bars' heights: the bands next to them run under them, so the bars take their colour
+    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val currentSlotIndex = viewModel.rack.activeSlotIndex
     val activeSlot = viewModel.rack.slots[currentSlotIndex]
     val activeDevice = activeSlot.device
@@ -49,43 +54,108 @@ fun StudioRackScreen(
         isRackFolded = false
     }
 
+    // What the active slot's panel shows: its parameters, native GUI or presets, or a prompt
+    val slotContent: @Composable BoxScope.() -> Unit = {
+        key(activeSlot.index, activeDevice?.info?.key, activeSlot.parameters.size, activeSlot.isLoading) {
+
+            if (activeSlot.isLoading) {
+                PluginLoadingView(
+                    slot = activeSlot,
+                    pluginName = activeSlot.loadingPluginName
+                )
+            } else if (activeDevice == null) {
+                NoPluginInSlotView(
+                    slot = activeSlot,
+                    isProcessing = viewModel.audio.isProcessing,
+                    onOpenBrowser = {
+                        viewModel.openBrowserForSlot(activeSlot.index)
+                        onNavigateToBrowser()
+                    }
+                )
+            } else {
+                when (viewModel.rack.currentViewMode) {
+                    StudioRackViewMode.PARAMETERS -> {
+                        ParameterControlRack(
+                            slotIndex = activeSlot.index,
+                            pluginId = activeDevice.info.key,
+                            parameters = activeDevice.parameters,
+                            parameterValues = viewModel.rack.slotUi[activeSlot.index].parameterValues,
+                            gridState = viewModel.rack.slotUi[activeSlot.index].parameterGridState,
+                            onValueChange = { param, valDouble ->
+                                viewModel.rack.setParameterValue(activeSlot.index, param, valDouble)
+                            },
+                            hostControl = { isCompact ->
+                                HostControl(
+                                    slot = activeSlot,
+                                    onLevelChange = { levelDb ->
+                                        viewModel.rack.setSlotLevel(activeSlot.index, levelDb)
+                                    },
+                                    onMixChange = { mix ->
+                                        viewModel.rack.setSlotMix(activeSlot.index, mix)
+                                    },
+                                    isCompact = isCompact
+                                )
+                            }
+                        )
+                    }
+
+                    StudioRackViewMode.NATIVE_SURFACE -> {
+                        // Only AAP plugins have a UI to show here for now
+                        if (activeDevice is AapSlotDevice) {
+                            NativePluginSurfaceContainer(
+                                viewModel = viewModel,
+                                slot = activeSlot,
+                                device = activeDevice,
+                                isRackFolded = isRackFolded,
+                                onToggleFoldRack = { isRackFolded = !isRackFolded }
+                            )
+                        }
+                    }
+
+                    StudioRackViewMode.PRESETS -> {
+                        PluginPresetsView(
+                            slot = activeSlot,
+                            gridState = viewModel.rack.slotUi[activeSlot.index].presetGridState,
+                            onPresetSelected = { idx ->
+                                viewModel.rack.setPreset(activeSlot.index, idx)
+                            }
+                        )
+                    }
+                }
+            }
+
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(StudioBackground)
-            .padding(RACK_OUTER_PADDING)
     ) {
-        if (!isRackFolded) {
-            // Master Control Banner
-            MasterControlBanner(
-                viewModel = viewModel,
-                slots = viewModel.rack.slots,
-                isProcessing = viewModel.audio.isProcessing,
-                totalCpuLoadProvider = { viewModel.meters.totalCpuLoad },
-                onToggleProcessing = { viewModel.audio.togglePlayback() },
-                onOpenSettings = onNavigateToSettings,
-                onOpenSessionDialog = { showSessionDialog = true },
-                modifier = Modifier.onSizeChanged { size ->
-                    onBannerHeightChanged(with(density) { size.height.toDp() })
-                }
+        if (isRackFolded) {
+            // The plugin UI full screen, alone in a panel
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(top = topInset + RACK_OUTER_PADDING, start = RACK_OUTER_PADDING, end = RACK_OUTER_PADDING)
+                    .panelSurface()
+                    .padding(FOLDED_PANEL_PADDING),
+                content = slotContent
             )
-
-            Spacer(modifier = Modifier.height(RACK_ELEMENT_SPACING))
-
-            // Multi-Slot Audio Signal Chain Rack Header
-            SignalRackHeader(
+        } else {
+            // The deck (the app bar and the slots' tabs) over the selected slot's body
+            SlotRack(
                 slots = viewModel.rack.slots,
                 activeSlotIndex = currentSlotIndex,
                 isProcessing = viewModel.audio.isProcessing,
                 slotCpuLoadsProvider = { viewModel.meters.slotCpuLoads },
                 slotInvalidOutputProvider = { viewModel.meters.slotHasInvalidOutput },
                 slotLevelsProvider = { viewModel.meters.slotLevels },
+                currentMode = viewModel.rack.currentViewMode,
+                onModeSelected = { viewModel.rack.updateViewMode(it) },
                 onSelectSlot = { slotIdx ->
                     viewModel.rack.selectActiveSlot(slotIdx)
-                },
-                onAddPlugin = { slotIndex ->
-                    viewModel.openBrowserForSlot(slotIndex)
-                    onNavigateToBrowser()
                 },
                 onToggleBypass = { slotIdx ->
                     viewModel.rack.toggleSlotBypass(slotIdx)
@@ -95,98 +165,32 @@ fun StudioRackScreen(
                 },
                 onReloadSlot = { slotIdx ->
                     viewModel.rack.reloadCrashedSlot(slotIdx)
-                }
-            )
-
-            Spacer(modifier = Modifier.height(RACK_ELEMENT_SPACING))
-        }
-
-        // Dynamic Main Panel (Parameter Controls / Native Embedded GUI / Presets), under the tabs of
-        // the active slot's views. Folded (plugin UI full screen), the plugin UI stays alone.
-        ModeTabbedPanel(
-            activeSlot = activeSlot,
-            currentMode = viewModel.rack.currentViewMode,
-            showTabs = !isRackFolded,
-            onModeSelected = { viewModel.rack.updateViewMode(it) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            key(activeSlot.index, activeDevice?.info?.key, activeSlot.parameters.size, activeSlot.isLoading) {
-
-                if (activeSlot.isLoading) {
-                    PluginLoadingView(
-                        slot = activeSlot,
-                        pluginName = activeSlot.loadingPluginName
-                    )
-                } else if (activeDevice == null) {
-                    NoPluginInSlotView(
-                        slot = activeSlot,
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                topInset = topInset,
+                header = {
+                    MasterControlBanner(
+                        viewModel = viewModel,
+                        slots = viewModel.rack.slots,
                         isProcessing = viewModel.audio.isProcessing,
-                        onOpenBrowser = {
-                            viewModel.openBrowserForSlot(activeSlot.index)
-                            onNavigateToBrowser()
+                        totalCpuLoadProvider = { viewModel.meters.totalCpuLoad },
+                        onToggleProcessing = { viewModel.audio.togglePlayback() },
+                        onOpenSettings = onNavigateToSettings,
+                        onOpenSessionDialog = { showSessionDialog = true },
+                        modifier = Modifier.onSizeChanged { size ->
+                            onBannerHeightChanged(with(density) { size.height.toDp() })
                         }
                     )
-                } else {
-                    when (viewModel.rack.currentViewMode) {
-                        StudioRackViewMode.PARAMETERS -> {
-                            ParameterControlRack(
-                                slotIndex = activeSlot.index,
-                                pluginId = activeDevice.info.key,
-                                parameters = activeDevice.parameters,
-                                parameterValues = viewModel.rack.slotUi[activeSlot.index].parameterValues,
-                                gridState = viewModel.rack.slotUi[activeSlot.index].parameterGridState,
-                                onValueChange = { param, valDouble ->
-                                    viewModel.rack.setParameterValue(activeSlot.index, param, valDouble)
-                                },
-                                hostControl = { isCompact ->
-                                    HostControl(
-                                        slot = activeSlot,
-                                        onLevelChange = { levelDb ->
-                                            viewModel.rack.setSlotLevel(activeSlot.index, levelDb)
-                                        },
-                                        onMixChange = { mix ->
-                                            viewModel.rack.setSlotMix(activeSlot.index, mix)
-                                        },
-                                        isCompact = isCompact
-                                    )
-                                }
-                            )
-                        }
-
-                        StudioRackViewMode.NATIVE_SURFACE -> {
-                            // Only AAP plugins have a UI to show here for now
-                            if (activeDevice is AapSlotDevice) {
-                                NativePluginSurfaceContainer(
-                                    viewModel = viewModel,
-                                    slot = activeSlot,
-                                    device = activeDevice,
-                                    isRackFolded = isRackFolded,
-                                    onToggleFoldRack = { isRackFolded = !isRackFolded }
-                                )
-                            }
-                        }
-
-                        StudioRackViewMode.PRESETS -> {
-                            PluginPresetsView(
-                                slot = activeSlot,
-                                gridState = viewModel.rack.slotUi[activeSlot.index].presetGridState,
-                                onPresetSelected = { idx ->
-                                    viewModel.rack.setPreset(activeSlot.index, idx)
-                                }
-                            )
-                        }
-                    }
-                }
-
-            }
+                },
+                content = slotContent
+            )
         }
 
-        Spacer(modifier = Modifier.height(RACK_ELEMENT_SPACING))
-
-        // On-screen Live Interactive MIDI Keyboard (Routes to Slot 0: Instrument)
-        MidiKeyboardSection(viewModel = viewModel)
+        // On-screen Live Interactive MIDI Keyboard (Routes to Slot 0: Instrument), a band across the
+        // full width like the header and the body
+        MidiKeyboardSection(viewModel = viewModel, bottomInset = bottomInset)
     }
 
     if (showSessionDialog) {

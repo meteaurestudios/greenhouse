@@ -19,6 +19,9 @@ import org.androidaudioplugin.greenhouse.ui.theme.*
 import java.util.Locale
 
 private val MASCOT_SIZE_EMPTY = 72.dp
+// The content sits a little above the panel's centre: more room below it than above
+private const val EMPTY_TOP_WEIGHT = 1f
+private const val EMPTY_BOTTOM_WEIGHT = 1.3f
 private val MASCOT_SIZE_LOADING = 64.dp
 private val LOADING_INDICATOR_SIZE = 24.dp
 private val LOADING_STROKE_WIDTH = 2.5.dp
@@ -41,6 +44,8 @@ fun NoPluginInSlotView(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
+            Spacer(modifier = Modifier.weight(EMPTY_TOP_WEIGHT))
+
             GreenhouseMascot(
                 size = MASCOT_SIZE_EMPTY,
                 isAnimated = true,
@@ -82,6 +87,8 @@ fun NoPluginInSlotView(
                 isActive = true,
                 onClick = onOpenBrowser
             )
+
+            Spacer(modifier = Modifier.weight(EMPTY_BOTTOM_WEIGHT))
         }
     }
 }

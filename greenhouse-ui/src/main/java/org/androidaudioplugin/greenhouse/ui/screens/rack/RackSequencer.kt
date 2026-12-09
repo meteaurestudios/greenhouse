@@ -10,6 +10,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -19,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,7 +52,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -62,6 +67,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -85,6 +91,7 @@ import org.androidaudioplugin.greenhouse.ui.components.CONTROL_SPACING
 import org.androidaudioplugin.greenhouse.ui.components.LevelFader
 import org.androidaudioplugin.greenhouse.ui.components.controlContentColor
 import org.androidaudioplugin.greenhouse.ui.components.controlSurface
+import org.androidaudioplugin.greenhouse.ui.components.pressScale
 import org.androidaudioplugin.greenhouse.ui.components.toggleClickable
 import org.androidaudioplugin.greenhouse.ui.components.formatLevelDb
 import org.androidaudioplugin.greenhouse.ui.host.SequenceNote
@@ -101,29 +108,28 @@ import kotlin.math.roundToInt
 import kotlin.math.withSign
 
 private val SEQUENCER_CONTROL_SIZE = CONTROL_HEIGHT
-private val QUANTIZE_BADGE_SPACING = CONTROL_CONTENT_SPACING
 private val TEMPO_BOX_HORIZONTAL_PADDING = CONTROL_CONTENT_SPACING
-private val QUANTIZE_BADGE_SIZE = 14.dp
 // Inside the keyboard panel, which pads it
 private val STRIP_SPACING = CONTROL_SPACING
-private val STRIP_LANE_HEIGHT = 64.dp
+private val STRIP_LANE_HEIGHT = 74.dp
 private val STRIP_BUTTON_HORIZONTAL_PADDING = CONTROL_HORIZONTAL_PADDING
 private val STRIP_BUTTON_CONTENT_SPACING = CONTROL_CONTENT_SPACING
 private val STRIP_DROPDOWN_MIN_WIDTH = 0.dp
 private val STRIP_TEXT_SIZE = CONTROL_LABEL_FONT_SIZE
-private val TRANSPORT_LABELS = listOf("Play", "Stop")
-private val QUANTIZE_LABELS = listOf("On", "Off")
 private val SEQUENCER_ICON_SIZE = CONTROL_ICON_SIZE
 private val SEQUENCER_RECORD_DOT_SIZE = 10.dp
 private const val IDLE_RECORD_DOT_ALPHA = 0.7f
 private const val BLINK_PERIOD_MS = 500
 private const val BLINK_MIN_ALPHA = 0.25f
-// Notes are pills as tall as their pitch row leaves room for, within these. The shortest ones are round dots.
-private val LANE_NOTE_MIN_HEIGHT = 2.dp
-private val LANE_NOTE_MAX_HEIGHT = 6.dp
+// Notes are capsules as tall as their pitch row leaves room for
+private val LANE_NOTE_MIN_HEIGHT = 4.dp
+private val LANE_NOTE_MAX_HEIGHT = 9.dp
 private val LANE_NOTE_ROW_GAP = 1.dp
 private val LANE_VERTICAL_PADDING = 3.dp
-private val LANE_PLAYHEAD_WIDTH = 1.5.dp
+private val LANE_RULER_HEIGHT = 16.dp
+private val LANE_PLAYHEAD_WIDTH = 1.dp
+private val LANE_PLAYHEAD_POINTER_WIDTH = 6.dp
+private val LANE_PLAYHEAD_POINTER_HEIGHT = 4.5.dp
 // A held note can start up to a poll ahead of the polled playhead: it is not held across the loop end
 private const val HELD_NOTE_MAX_LEAD_TICKS = MidiSequencer.PPQ
 private const val NANOS_PER_MINUTE = 60_000_000_000.0
@@ -132,15 +138,31 @@ private const val NANOS_PER_MINUTE = 60_000_000_000.0
 private const val PLAYHEAD_CORRECTION = 0.2
 private const val PLAYHEAD_SNAP_TICKS = MidiSequencer.PPQ / 2
 private val LANE_BAR_LINE_WIDTH = 1.dp
-// First beat of each bar, then the other beats, dimmed
-private val LANE_HINT_FONT_SIZE = 11.sp
+private val LANE_HINT_FONT_SIZE = 11.5.sp
 private val LANE_HINT_PADDING = 4.dp
+private val LANE_HINT_SPACING = 6.dp
+private val LANE_HINT_DOT_SIZE = 7.dp
+private val LANE_HINT_ICON_SIZE = 13.dp
 private const val BAR_LINE_ALPHA = 0.5f
-private const val BEAT_LINE_ALPHA = 0.5f
+private const val BEAT_LINE_ALPHA = 0.2f
 // Beat lines are drawn only while the lane shows this many bars or fewer
 private const val MAX_BARS_WITH_BEAT_LINES = 4
+private const val NUM_PITCH_GUIDES = 3
+private const val LANE_ALTERNATE_BAR_ALPHA = 0.28f
+private const val LANE_PITCH_GUIDE_ALPHA = 0.25f
+private val LANE_HAIRLINE_WIDTH = 0.75.dp
+// The ruler above the notes: its fill, baseline, bar numbers and the beat ticks
+private const val LANE_RULER_FILL_ALPHA = 0.5f
+private const val LANE_RULER_BASELINE_ALPHA = 0.8f
+private const val LANE_RULER_TICK_ALPHA = 0.5f
+private val LANE_RULER_LINE_WIDTH = 1.dp
+private val LANE_RULER_TICK_HEIGHT = 3.dp
+private val LANE_RULER_TEXT_SIZE = 8.5.sp
+private const val LANE_RULER_TEXT_ALPHA = 0.85f
+private val LANE_RULER_TEXT_INSET = 4.dp
+private val LENGTH_DROPDOWN_ICON_SIZE = 13.dp
 // Note opacity follows the velocity, down to this for the softest notes so they stay visible
-private const val LANE_NOTE_MIN_ALPHA = 0.3f
+private const val LANE_NOTE_MIN_ALPHA = 0.45f
 private val SHEET_HORIZONTAL_PADDING = 20.dp
 private val SHEET_BOTTOM_PADDING = 16.dp
 private val SHEET_ROW_SPACING = 14.dp
@@ -148,19 +170,13 @@ private val SHEET_ROW_SPACING = 14.dp
 private val SHEET_DRAG_HANDLE_TOP_PADDING = 14.dp
 private val SHEET_DRAG_HANDLE_BOTTOM_PADDING = 12.dp
 private val SHEET_DRAG_HANDLE_WIDTH = 32.dp
-private val SHEET_TIP_SPACING = 8.dp
-private val SHEET_TIP_ICON_SPACING = 10.dp
-// Room for the widest tip icon, so the texts line up
-private val SHEET_TIP_ICON_SLOT_WIDTH = 16.dp
-private val SHEET_TIP_ICON_SIZE = 15.dp
-private val SHEET_TIP_FONT_SIZE = 12.sp
-private val SHEET_TIP_LINE_HEIGHT = 17.sp
 private val SHEET_DRAG_HANDLE_HEIGHT = 4.dp
 // The sheet's actions (clear, import, export) are taller than its settings, easier to hit
-private val SETTINGS_ACTION_HEIGHT = 44.dp
 private val SETTINGS_LABEL_WIDTH = 76.dp
 private val SETTINGS_PILL_SPACING = 6.dp
-private val SETTINGS_CONTROL_HEIGHT = 34.dp
+// Every control of the sheet has this height and this text size
+private val SETTINGS_CONTROL_HEIGHT = 36.dp
+private val SETTINGS_TEXT_SIZE = CONTROL_LABEL_FONT_SIZE
 private val SETTINGS_ACTION_ICON_SIZE = 16.dp
 private val SETTINGS_DROPDOWN_MIN_WIDTH = 104.dp
 // The arrow icon has its own blank (about 5 dp) on each side of its glyph: less padding after it
@@ -168,7 +184,7 @@ private val SETTINGS_DROPDOWN_MIN_WIDTH = 104.dp
 private val DROPDOWN_START_PADDING = 10.dp
 private val DROPDOWN_END_PADDING = 4.dp
 private val DROPDOWN_ARROW_SPACING = 2.dp
-private val METRONOME_FADER_WIDTH = 150.dp
+private val DROPDOWN_ICON_SPACING = 3.dp
 // Room for the widest value ("+12.0 dB")
 private val METRONOME_VALUE_WIDTH = 60.dp
 // The tempo drag speeds up with the distance: 1 BPM per this at first, the drag raised to the
@@ -176,7 +192,9 @@ private val METRONOME_VALUE_WIDTH = 60.dp
 private val BPM_DRAG_DISTANCE_PER_BPM = 4.dp
 private const val BPM_DRAG_ACCELERATION = 1.45f
 private val BPM_STEP_WIDTH = 32.dp
-private val BPM_FIELD_VALUE_WIDTH = 96.dp
+private val BPM_FIELD_VALUE_WIDTH = 72.dp
+// The whole tempo field, which the quantize dropdown matches
+private val BPM_FIELD_WIDTH = BPM_STEP_WIDTH * 2 + BPM_FIELD_VALUE_WIDTH
 private const val BPM_TEXT_MAX_LENGTH = 5
 private const val MIDI_FILE_EXTENSION = ".mid"
 private val MIDI_IMPORT_MIME_TYPES = arrayOf(SequencerController.MIDI_FILE_MIME_TYPE, "audio/x-midi", "*/*")
@@ -191,7 +209,7 @@ private fun formatLength(lengthBars: Int): String {
 
 /** Filled surface of the sequencer controls, outlined only to show a [focus] such as typing. */
 private fun Modifier.sequencerControl(
-    background: Color = StudioSurfaceVariant,
+    background: Color = StudioSurfaceElevated,
     focus: Color? = null
 ): Modifier {
     val surface = controlSurface(background = background)
@@ -240,28 +258,27 @@ fun SequencerStrip(viewModel: HostViewModel) {
             // Play from the start / stop
             ToggleBox(
                 isActive = isRunning,
-                onClickLabel = "Play or Stop Sequence",
+                onClickLabel = if (isRunning) {
+                    "Stop Sequence"
+                } else {
+                    "Play Sequence"
+                },
                 onClick = { sequencer.togglePlayback() },
-                modifier = Modifier.height(SEQUENCER_CONTROL_SIZE)
+                modifier = Modifier.size(SEQUENCER_CONTROL_SIZE)
             ) {
-                StripButtonContent(
-                    label = if (isRunning) {
+                Icon(
+                    imageVector = if (isRunning) {
+                        Icons.Default.Stop
+                    } else {
+                        Icons.Default.PlayArrow
+                    },
+                    contentDescription = if (isRunning) {
                         "Stop"
                     } else {
                         "Play"
                     },
-                    labels = TRANSPORT_LABELS
-                ) {
-                    Icon(
-                        imageVector = if (isRunning) {
-                            Icons.Default.Stop
-                        } else {
-                            Icons.Default.PlayArrow
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(SEQUENCER_ICON_SIZE)
-                    )
-                }
+                    modifier = Modifier.size(SEQUENCER_ICON_SIZE)
+                )
             }
 
             // Record: arm / punch in, punch out
@@ -270,33 +287,51 @@ fun SequencerStrip(viewModel: HostViewModel) {
                 activeColor = BerryRose,
                 onClickLabel = "Record",
                 onClick = { sequencer.toggleRecording() },
-                modifier = Modifier.height(SEQUENCER_CONTROL_SIZE)
+                modifier = Modifier.size(SEQUENCER_CONTROL_SIZE)
             ) {
-                StripButtonContent(label = "Rec") {
-                    Box(
-                        modifier = Modifier
-                            .size(SEQUENCER_RECORD_DOT_SIZE)
-                            .graphicsLayer { alpha = blinkAlpha.value }
-                            .clip(CircleShape)
-                            .background(
-                                if (status.isRecording) {
-                                    BerryRose
-                                } else {
-                                    BerryRose.copy(alpha = IDLE_RECORD_DOT_ALPHA)
-                                }
-                            )
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(SEQUENCER_RECORD_DOT_SIZE)
+                        .graphicsLayer {
+                            if (isArmed) {
+                                alpha = blinkAlpha.value
+                            }
+                        }
+                        .clip(CircleShape)
+                        .background(
+                            if (status.isRecording || isArmed) {
+                                BerryRose
+                            } else {
+                                BerryRose.copy(alpha = IDLE_RECORD_DOT_ALPHA)
+                            }
+                        )
+                )
             }
 
-            // Tempo, and the quantize note just before it while quantize is on, centered together
-            // and clear of the edges: opens the settings, where they are set
+            // Tempo
             TempoBox(
                 bpm = settings.bpm,
-                isQuantizing = settings.isQuantizing,
                 onClick = { showSettings = true },
                 modifier = Modifier.weight(1f)
             )
+
+            // Quantize on / off: the grid it snaps to is in the settings
+            ToggleBox(
+                isActive = settings.isQuantizing,
+                onClickLabel = if (settings.isQuantizing) {
+                    "Quantize Off"
+                } else {
+                    "Quantize On"
+                },
+                onClick = { sequencer.updateSettings { it.copy(isQuantizing = !it.isQuantizing) } },
+                modifier = Modifier.size(SEQUENCER_CONTROL_SIZE)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = "Quantize",
+                    modifier = Modifier.size(SEQUENCER_ICON_SIZE)
+                )
+            }
 
             LengthDropdown(sequencer = sequencer)
 
@@ -323,20 +358,17 @@ fun SequencerStrip(viewModel: HostViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(STRIP_LANE_HEIGHT)
-                .sequencerControl(background = StudioSurface)
+                .sequencerControl(background = StudioBackground)
                 .clickable { showSettings = true },
             contentAlignment = Alignment.Center
         ) {
-            if (!showHint) {
-                SequenceLane(
-                    notes = sequencer.notes,
-                    undoTake = undoTake,
-                    lengthTicks = status.lengthTicks,
-                    // The polled position: the whole lane is redrawn with it, not every frame
-                    positionProvider = { sequencer.positionTick },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            SequenceLane(
+                notes = sequencer.notes,
+                undoTake = undoTake,
+                lengthTicks = status.lengthTicks,
+                positionProvider = { sequencer.positionTick },
+                modifier = Modifier.fillMaxSize()
+            )
 
             if (playheadTick != null) {
                 Playhead(
@@ -353,16 +385,7 @@ fun SequencerStrip(viewModel: HostViewModel) {
 
             if (showHint) {
                 LaneHint(
-                    text = if (isArmed) {
-                        "Play a note to start"
-                    } else {
-                        "Press Rec, then play notes"
-                    },
-                    color = if (isArmed) {
-                        BerryRose
-                    } else {
-                        TextMuted
-                    },
+                    isArmed = isArmed,
                     alpha = blinkAlpha
                 )
             }
@@ -378,13 +401,12 @@ fun SequencerStrip(viewModel: HostViewModel) {
 }
 
 /**
- * The tempo in the strip ("120 bpm"), after the quantize note while quantize is on. The strip
- * leaves it what the other controls do not take: where "bpm" does not fit, it shows the number alone.
+ * The tempo in the strip ("120 bpm"). Tapping opens the settings. It has what the other controls
+ * leave: where "bpm" does not fit, it shows the number alone.
  */
 @Composable
 private fun TempoBox(
     bpm: Double,
-    isQuantizing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -401,39 +423,21 @@ private fun TempoBox(
             .padding(horizontal = TEMPO_BOX_HORIZONTAL_PADDING),
         contentAlignment = Alignment.Center
     ) {
-        val noteWidth = if (isQuantizing) {
-            QUANTIZE_BADGE_SIZE + QUANTIZE_BADGE_SPACING
-        } else {
-            0.dp
-        }
         val fullTextWidth = with(LocalDensity.current) {
             remember(fullText, style, textMeasurer) { textMeasurer.measure(fullText, style).size.width }.toDp()
         }
-        val text = if (noteWidth + fullTextWidth <= maxWidth) {
-            fullText
-        } else {
-            number
-        }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(QUANTIZE_BADGE_SPACING, Alignment.CenterHorizontally)
-        ) {
-            if (isQuantizing) {
-                QuantizeIcon(
-                    color = SproutGreen,
-                    contentDescription = "Quantize On"
-                )
-            }
-
-            Text(
-                text = text,
-                style = style,
-                color = TextPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Text(
+            text = if (fullTextWidth <= maxWidth) {
+                fullText
+            } else {
+                number
+            },
+            style = style,
+            color = TextPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -503,42 +507,75 @@ private fun LengthDropdown(sequencer: SequencerController) {
                 else -> "Auto"
             }
         },
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Repeat,
+                contentDescription = null,
+                tint = SproutGreen,
+                modifier = Modifier.size(LENGTH_DROPDOWN_ICON_SIZE)
+            )
+        },
         height = SEQUENCER_CONTROL_SIZE,
         minWidth = STRIP_DROPDOWN_MIN_WIDTH,
         onSelect = { option -> sequencer.updateSettings { it.copy(lengthBars = option) } }
     )
 }
 
-/** A hint on one line over the lane, its font shrunk to fit narrow screens. */
+/** A hint overlay over the lane guiding recording or loop creation. */
 @Composable
 private fun LaneHint(
-    text: String,
-    color: Color,
+    isArmed: Boolean,
     alpha: State<Float>
 ) {
-    val textMeasurer = rememberTextMeasurer()
-
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
+            .padding(top = LANE_RULER_HEIGHT)
             .padding(horizontal = LANE_HINT_PADDING),
         contentAlignment = Alignment.Center
     ) {
-        val style = TextStyle(
-            fontSize = LANE_HINT_FONT_SIZE,
-            fontWeight = FontWeight.Medium
-        )
-        val textWidth = remember(text, textMeasurer) { textMeasurer.measure(text, style).size.width }
-        val scale = min(1f, constraints.maxWidth.toFloat() / max(textWidth, 1))
+        if (isArmed) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LANE_HINT_SPACING, Alignment.CenterHorizontally),
+                modifier = Modifier.graphicsLayer { this.alpha = alpha.value }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(LANE_HINT_DOT_SIZE)
+                        .clip(CircleShape)
+                        .background(BerryRose)
+                )
 
-        Text(
-            text = text,
-            color = color,
-            style = style.copy(fontSize = LANE_HINT_FONT_SIZE * scale),
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.graphicsLayer { this.alpha = alpha.value }
-        )
+                Text(
+                    text = "Armed · Play keys to record",
+                    fontSize = LANE_HINT_FONT_SIZE,
+                    fontWeight = FontWeight.Medium,
+                    color = BerryRose,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LANE_HINT_SPACING, Alignment.CenterHorizontally)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = TextMuted,
+                    modifier = Modifier.size(LANE_HINT_ICON_SIZE)
+                )
+
+                Text(
+                    text = "Tap Rec to start",
+                    fontSize = LANE_HINT_FONT_SIZE,
+                    fontWeight = FontWeight.Medium,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -570,8 +607,11 @@ private fun ToggleBox(
     isMomentary: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+
     Box(
         modifier = modifier
+            .pressScale(interactionSource)
             .alpha(
                 if (isEnabled) {
                     1f
@@ -582,9 +622,20 @@ private fun ToggleBox(
             .controlSurface(isActive = isActive && isEnabled, accent = activeColor)
             .then(
                 if (isMomentary) {
-                    Modifier.clickable(enabled = isEnabled, onClickLabel = onClickLabel, onClick = onClick)
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        enabled = isEnabled,
+                        onClickLabel = onClickLabel,
+                        onClick = onClick
+                    )
                 } else {
-                    Modifier.toggleClickable(enabled = isEnabled, onClickLabel = onClickLabel, onClick = onClick)
+                    Modifier.toggleClickable(
+                        enabled = isEnabled,
+                        onClickLabel = onClickLabel,
+                        interactionSource = interactionSource,
+                        onClick = onClick
+                    )
                 }
             ),
         contentAlignment = Alignment.Center
@@ -596,9 +647,7 @@ private fun ToggleBox(
 }
 
 /**
- * Notes over the loop, highest at the top, with bar lines. Notes still held reach the playhead. The
- * softer a note was played, the fainter it is. The last take (the one undo removes) stands out in
- * its own color.
+ * Notes over the loop with musical timeline ruler, alternating measure lanes, and luminous notes.
  */
 @Composable
 private fun SequenceLane(
@@ -611,10 +660,59 @@ private fun SequenceLane(
 ) {
     val lowestNote = remember(notes) { notes.minOfOrNull { it.note } ?: 0 }
     val highestNote = remember(notes) { notes.maxOfOrNull { it.note } ?: 0 }
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val bars = (lengthTicks / MidiSequencer.TICKS_PER_BAR).toInt().coerceAtLeast(1)
+    // The bar numbers are laid out once per loop length, not on each redraw with the playhead
+    val rulerTextStyle = tabularTextStyle.copy(fontSize = LANE_RULER_TEXT_SIZE, fontWeight = FontWeight.Bold)
+    val barNumberLayouts = remember(bars, textMeasurer, rulerTextStyle, density) {
+        val style = rulerTextStyle.copy(color = TextSecondary.copy(alpha = LANE_RULER_TEXT_ALPHA))
+
+        List(bars) { bar ->
+            textMeasurer.measure("${bar + 1}", style)
+        }
+    }
+    val currentBarNumberLayouts = remember(bars, textMeasurer, rulerTextStyle, density) {
+        val style = rulerTextStyle.copy(color = SproutGreen)
+
+        List(bars) { bar ->
+            textMeasurer.measure("${bar + 1}", style)
+        }
+    }
 
     Canvas(modifier = modifier) {
-        val bars = (lengthTicks / MidiSequencer.TICKS_PER_BAR).toInt()
+        val rulerHeight = LANE_RULER_HEIGHT.toPx()
+        val noteAreaHeight = size.height - rulerHeight
 
+        // 1. Alternating measure shading in note area
+        for (bar in 0 until bars) {
+            val barStartTick = bar.toLong() * MidiSequencer.TICKS_PER_BAR
+            val barEndTick = (bar + 1).toLong() * MidiSequencer.TICKS_PER_BAR
+            val x0 = size.width * barStartTick / lengthTicks
+            val x1 = size.width * barEndTick / lengthTicks
+
+            if (bar % 2 == 1) {
+                drawRect(
+                    color = StudioSurfaceVariant.copy(alpha = LANE_ALTERNATE_BAR_ALPHA),
+                    topLeft = Offset(x0, rulerHeight),
+                    size = Size(x1 - x0, noteAreaHeight)
+                )
+            }
+        }
+
+        // 2. Horizontal pitch guide lines across note area
+        for (guide in 1..NUM_PITCH_GUIDES) {
+            val y = rulerHeight + (noteAreaHeight * guide / (NUM_PITCH_GUIDES + 1f))
+
+            drawLine(
+                color = StudioPanelBorder.copy(alpha = LANE_PITCH_GUIDE_ALPHA),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = LANE_HAIRLINE_WIDTH.toPx()
+            )
+        }
+
+        // 3. Beat subdivisions and bar lines
         for (beat in 1 until bars * MidiSequencer.BEATS_PER_BAR) {
             val isBarLine = beat % MidiSequencer.BEATS_PER_BAR == 0
 
@@ -623,56 +721,132 @@ private fun SequenceLane(
             }
 
             val x = size.width * (beat.toLong() * MidiSequencer.PPQ) / lengthTicks
-            val color = if (isBarLine) {
-                TextSecondary.copy(alpha = BAR_LINE_ALPHA)
-            } else {
-                StudioPanelBorder.copy(alpha = BEAT_LINE_ALPHA)
-            }
 
-            drawLine(color, Offset(x, 0f), Offset(x, size.height), LANE_BAR_LINE_WIDTH.toPx())
+            if (isBarLine) {
+                drawLine(
+                    color = StudioPanelBorder.copy(alpha = BAR_LINE_ALPHA),
+                    start = Offset(x, rulerHeight),
+                    end = Offset(x, size.height),
+                    strokeWidth = LANE_BAR_LINE_WIDTH.toPx()
+                )
+            } else {
+                drawLine(
+                    color = StudioPanelBorder.copy(alpha = BEAT_LINE_ALPHA),
+                    start = Offset(x, rulerHeight),
+                    end = Offset(x, size.height),
+                    strokeWidth = LANE_HAIRLINE_WIDTH.toPx()
+                )
+            }
         }
 
-        val padding = LANE_VERTICAL_PADDING.toPx()
-        val rowHeight = (size.height - 2 * padding) / (highestNote - lowestNote + 1)
-        val noteHeight = (rowHeight - LANE_NOTE_ROW_GAP.toPx()).coerceIn(LANE_NOTE_MIN_HEIGHT.toPx(), LANE_NOTE_MAX_HEIGHT.toPx())
-        val cornerRadius = CornerRadius(noteHeight / 2, noteHeight / 2)
-        val noteRange = max(highestNote - lowestNote, 1)
-        val usableHeight = size.height - 2 * padding - noteHeight
+        // 4. Top Timeline Ruler Bar
+        drawRect(
+            color = StudioSurfaceVariant.copy(alpha = LANE_RULER_FILL_ALPHA),
+            topLeft = Offset(0f, 0f),
+            size = Size(size.width, rulerHeight)
+        )
 
-        for (note in notes) {
-            val y = padding + usableHeight * (highestNote - note.note) / noteRange
-            val baseColor = when {
-                note.take == undoTake -> TangerineGlow
-                note.slot == 0 -> SproutGreen
-                else -> PeriwinkleBlue
+        drawLine(
+            color = StudioPanelBorder.copy(alpha = LANE_RULER_BASELINE_ALPHA),
+            start = Offset(0f, rulerHeight),
+            end = Offset(size.width, rulerHeight),
+            strokeWidth = LANE_RULER_LINE_WIDTH.toPx()
+        )
+
+        val currentPosition = positionProvider()
+        val activeBarIndex = (currentPosition / MidiSequencer.TICKS_PER_BAR).toInt().coerceIn(0, bars - 1)
+
+        for (bar in 0 until bars) {
+            val barStartTick = bar.toLong() * MidiSequencer.TICKS_PER_BAR
+            val x = size.width * barStartTick / lengthTicks
+            val isCurrentBar = (bar == activeBarIndex)
+
+            if (bar > 0) {
+                drawLine(
+                    color = StudioPanelBorder.copy(alpha = BAR_LINE_ALPHA),
+                    start = Offset(x, 0f),
+                    end = Offset(x, rulerHeight),
+                    strokeWidth = LANE_RULER_LINE_WIDTH.toPx()
+                )
             }
-            val color = baseColor.copy(alpha = LANE_NOTE_MIN_ALPHA + (1f - LANE_NOTE_MIN_ALPHA) * note.velocity)
 
-            fun drawNote(startTick: Long, endTick: Long) {
-                val x0 = size.width * startTick / lengthTicks
-                val x1 = size.width * endTick / lengthTicks
-                drawRoundRect(color, Offset(x0, y), Size(max(x1 - x0, noteHeight), noteHeight), cornerRadius)
+            val measureLayout = if (isCurrentBar) {
+                currentBarNumberLayouts[bar]
+            } else {
+                barNumberLayouts[bar]
             }
 
-            // Read while drawing, only for held notes: the lane redraws with the playhead while one is held
-            val endTick = if (note.endTick == SequenceNote.HELD) {
-                val position = positionProvider()
+            drawText(
+                textLayoutResult = measureLayout,
+                topLeft = Offset(x + LANE_RULER_TEXT_INSET.toPx(), (rulerHeight - measureLayout.size.height) / 2f)
+            )
 
-                if (position < note.startTick && note.startTick - position <= HELD_NOTE_MAX_LEAD_TICKS) {
-                    note.startTick
-                } else {
-                    position
+            for (beatInBar in 1 until MidiSequencer.BEATS_PER_BAR) {
+                val beatTick = barStartTick + beatInBar * MidiSequencer.PPQ
+                val beatX = size.width * beatTick / lengthTicks
+
+                drawLine(
+                    color = StudioPanelBorder.copy(alpha = LANE_RULER_TICK_ALPHA),
+                    start = Offset(beatX, rulerHeight - LANE_RULER_TICK_HEIGHT.toPx()),
+                    end = Offset(beatX, rulerHeight),
+                    strokeWidth = LANE_RULER_LINE_WIDTH.toPx()
+                )
+            }
+        }
+
+        // 5. Recorded Notes
+        if (notes.isNotEmpty()) {
+            val padding = LANE_VERTICAL_PADDING.toPx()
+            val usableNoteArea = noteAreaHeight - 2 * padding
+            val noteRange = max(highestNote - lowestNote, 1)
+            val rowHeight = usableNoteArea / (highestNote - lowestNote + 1)
+            val noteHeight = (rowHeight - LANE_NOTE_ROW_GAP.toPx()).coerceIn(LANE_NOTE_MIN_HEIGHT.toPx(), LANE_NOTE_MAX_HEIGHT.toPx())
+            val cornerRadius = CornerRadius(noteHeight / 2f, noteHeight / 2f)
+            val effectiveRangeHeight = usableNoteArea - noteHeight
+
+            for (note in notes) {
+                val y = rulerHeight + padding + effectiveRangeHeight * (highestNote - note.note) / noteRange
+                val baseColor = when {
+                    note.take == undoTake -> TangerineGlow
+                    note.slot == 0 -> SproutGreen
+                    else -> PeriwinkleBlue
                 }
-            } else {
-                note.endTick
-            }
+                val velocityAlpha = (LANE_NOTE_MIN_ALPHA + (1f - LANE_NOTE_MIN_ALPHA) * note.velocity).coerceIn(0f, 1f)
+                val color = baseColor.copy(alpha = velocityAlpha)
 
-            // Held across the loop end: to the end, and from the start again
-            if (endTick < note.startTick) {
-                drawNote(note.startTick, lengthTicks)
-                drawNote(0L, endTick)
-            } else {
-                drawNote(note.startTick, endTick)
+                fun drawNote(startTick: Long, endTick: Long) {
+                    val x0 = size.width * startTick / lengthTicks
+                    val x1 = size.width * endTick / lengthTicks
+                    val noteWidth = max(x1 - x0, noteHeight)
+
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(x0, y),
+                        size = Size(noteWidth, noteHeight),
+                        cornerRadius = cornerRadius
+                    )
+                }
+
+                // Read while drawing, only for held notes: the lane redraws with the playhead while one is held
+                val endTick = if (note.endTick == SequenceNote.HELD) {
+                    val position = positionProvider()
+
+                    if (position < note.startTick && note.startTick - position <= HELD_NOTE_MAX_LEAD_TICKS) {
+                        note.startTick
+                    } else {
+                        position
+                    }
+                } else {
+                    note.endTick
+                }
+
+                // Held across the loop end: to the end, and from the start again
+                if (endTick < note.startTick) {
+                    drawNote(note.startTick, lengthTicks)
+                    drawNote(0L, endTick)
+                } else {
+                    drawNote(note.startTick, endTick)
+                }
             }
         }
     }
@@ -729,7 +903,25 @@ private fun Playhead(
 ) {
     Canvas(modifier = modifier) {
         val x = size.width * (positionProvider() / lengthTicks).toFloat().coerceIn(0f, 1f)
-        drawLine(color, Offset(x, 0f), Offset(x, size.height), LANE_PLAYHEAD_WIDTH.toPx())
+        val pointerWidth = LANE_PLAYHEAD_POINTER_WIDTH.toPx()
+        val pointerHeight = LANE_PLAYHEAD_POINTER_HEIGHT.toPx()
+
+        // 1. Playhead pointer head at top of ruler
+        val pointerPath = Path().apply {
+            moveTo(x - pointerWidth / 2f, 0f)
+            lineTo(x + pointerWidth / 2f, 0f)
+            lineTo(x, pointerHeight)
+            close()
+        }
+        drawPath(pointerPath, color)
+
+        // 2. Crisp core beam
+        drawLine(
+            color = color,
+            start = Offset(x, pointerHeight),
+            end = Offset(x, size.height),
+            strokeWidth = LANE_PLAYHEAD_WIDTH.toPx()
+        )
     }
 }
 
@@ -832,26 +1024,12 @@ private fun SequencerSettingsSheet(
             }
 
             SettingsRow(title = "Quantize") {
-                // The note that marks quantize in the tempo box while it is on
-                SettingsPill(
-                    label = if (settings.isQuantizing) {
-                        "On"
-                    } else {
-                        "Off"
-                    },
-                    isSelected = settings.isQuantizing,
-                    labels = QUANTIZE_LABELS,
-                    icon = { QuantizeIcon() }
-                ) {
-                    sequencer.updateSettings { it.copy(isQuantizing = !it.isQuantizing) }
-                }
-
-                // Selectable while quantize is off, dimmed
+                // On / off is the button next to the tempo; here, the grid it snaps to, as wide as the tempo field
                 SettingsDropdown(
                     options = SequencerController.QUANTIZE_OPTIONS,
                     selected = sequencer.quantizeOption,
                     label = { option -> option.label.uppercase() },
-                    isDimmed = !settings.isQuantizing,
+                    minWidth = BPM_FIELD_WIDTH,
                     onSelect = { option -> sequencer.updateSettings { it.copy(quantizeTicks = option.ticks) } }
                 )
             }
@@ -867,49 +1045,20 @@ private fun SequencerSettingsSheet(
                     // A short range, used on both sides of 0 dB: even in dB rather than the slots' taper
                     isLinearInDb = true,
                     modifier = Modifier
-                        .width(METRONOME_FADER_WIDTH)
+                        .width(BPM_FIELD_WIDTH)
                         .height(SETTINGS_CONTROL_HEIGHT)
                 )
 
                 Text(
                     text = formatLevelDb(settings.metronomeLevelDb, MidiSequencer.MIN_METRONOME_LEVEL_DB, mutedLabel = "Off"),
-                    fontSize = 11.sp,
+                    fontSize = SETTINGS_TEXT_SIZE,
                     style = tabularTextStyle,
                     color = SproutGreen,
-                    textAlign = TextAlign.End,
+                    // Starts where the Tap button above does: the row's spacing puts it one gap after the fader
+                    textAlign = TextAlign.Start,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.width(METRONOME_VALUE_WIDTH)
-                )
-            }
-
-            // How the sequencer works, one tip per control
-            Column(verticalArrangement = Arrangement.spacedBy(SHEET_TIP_SPACING)) {
-                SheetTip(
-                    icon = {
-                        Box(
-                            modifier = Modifier
-                                .size(SEQUENCER_RECORD_DOT_SIZE)
-                                .clip(CircleShape)
-                                .background(BerryRose)
-                        )
-                    },
-                    text = "Press Rec, then play some notes: recording starts on your first note, with the metronome clicking along."
-                )
-
-                SheetTip(
-                    icon = { SheetTipIcon(Icons.Default.Repeat) },
-                    text = "On Auto, your first take sets the loop length. A longer loop adds empty bars."
-                )
-
-                SheetTip(
-                    icon = { QuantizeIcon(color = TextSecondary) },
-                    text = "Quantize tidies the timing on playback only: what you played is kept."
-                )
-
-                SheetTip(
-                    icon = { SheetTipIcon(Icons.AutoMirrored.Filled.Undo) },
-                    text = "Undo removes your last phrase. A bar of silence starts a new one."
                 )
             }
 
@@ -956,58 +1105,6 @@ private fun SequencerSettingsSheet(
             }
         }
     }
-}
-
-/** The quantize mark: in the tempo box while quantize is on, and in the quantize ON / OFF pill. */
-@Composable
-private fun QuantizeIcon(
-    color: Color = LocalContentColor.current,
-    contentDescription: String? = null
-) {
-    Icon(
-        imageVector = Icons.Default.MusicNote,
-        contentDescription = contentDescription,
-        tint = color,
-        modifier = Modifier.size(QUANTIZE_BADGE_SIZE)
-    )
-}
-
-/** A line of the sheet's help: the icon of the control it is about, then the tip. */
-@Composable
-private fun SheetTip(
-    icon: @Composable () -> Unit,
-    text: String
-) {
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(SHEET_TIP_ICON_SPACING)
-    ) {
-        // As tall as the text's first line, so the icon sits level with it
-        Box(
-            modifier = Modifier
-                .size(width = SHEET_TIP_ICON_SLOT_WIDTH, height = with(LocalDensity.current) { SHEET_TIP_LINE_HEIGHT.toDp() }),
-            contentAlignment = Alignment.Center
-        ) {
-            icon()
-        }
-
-        Text(
-            text = text,
-            fontSize = SHEET_TIP_FONT_SIZE,
-            lineHeight = SHEET_TIP_LINE_HEIGHT,
-            color = TextSecondary
-        )
-    }
-}
-
-@Composable
-private fun SheetTipIcon(icon: ImageVector) {
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = TextSecondary,
-        modifier = Modifier.size(SHEET_TIP_ICON_SIZE)
-    )
 }
 
 /** The sheet's drag handle, with less room around it than Material's. */
@@ -1089,7 +1186,7 @@ private fun SettingsActionButton(
 
     Row(
         modifier = modifier
-            .height(SETTINGS_ACTION_HEIGHT)
+            .height(SETTINGS_CONTROL_HEIGHT)
             .sequencerControl()
             .clickable(enabled = isEnabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
@@ -1230,7 +1327,7 @@ private fun BpmField(
                     singleLine = true,
                     textStyle = TextStyle(
                         color = TextPrimary,
-                        fontSize = 13.sp,
+                        fontSize = SETTINGS_TEXT_SIZE,
                         fontFeatureSettings = TABULAR_FIGURES,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
@@ -1298,14 +1395,14 @@ private fun BpmStepButton(
     }
 }
 
-/** Picks one of options. Dimmed options are still selectable. */
+/** Picks one of options. */
 @Composable
 private fun <T> SettingsDropdown(
     options: List<T>,
     selected: T,
     label: (T) -> String,
     onSelect: (T) -> Unit,
-    isDimmed: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
     height: Dp = SETTINGS_CONTROL_HEIGHT,
     minWidth: Dp = SETTINGS_DROPDOWN_MIN_WIDTH
 ) {
@@ -1323,16 +1420,17 @@ private fun <T> SettingsDropdown(
             // The value and its arrow, centered together
             horizontalArrangement = Arrangement.spacedBy(DROPDOWN_ARROW_SPACING, Alignment.CenterHorizontally)
         ) {
+            if (icon != null) {
+                icon()
+                Spacer(modifier = Modifier.width(DROPDOWN_ICON_SPACING))
+            }
+
             Text(
                 text = label(selected),
-                fontSize = 11.sp,
+                fontSize = SETTINGS_TEXT_SIZE,
                 style = tabularTextStyle,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isDimmed) {
-                    TextSecondary
-                } else {
-                    TextPrimary
-                }
+                color = TextPrimary
             )
 
             Icon(
@@ -1353,7 +1451,7 @@ private fun <T> SettingsDropdown(
                     text = {
                         Text(
                             text = label(option),
-                            fontSize = 12.sp,
+                            fontSize = SETTINGS_TEXT_SIZE,
                             fontWeight = FontWeight.SemiBold,
                             color = if (option == selected) {
                                 SproutGreen

@@ -3,6 +3,7 @@ package org.androidaudioplugin.greenhouse.ui.screens.rack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -83,6 +84,7 @@ private val TOOLBAR_FONT_SIZE = 11.sp
 // Shared by the host control, the filter button and the search field on the panel's first line
 internal val PARAMETER_TOOLBAR_HEIGHT = CONTROL_HEIGHT
 // Room for the grid scroll bar; the first line uses it too so its right edge lines up with the cards
+private val GRID_BOTTOM_PADDING = 12.dp
 private val GRID_END_PADDING = 8.dp
 private val GRID_SPACING = 6.dp
 // The host control spans this many parameter cards, or one while the search field shares its line
@@ -354,6 +356,8 @@ fun ParameterControlRack(
                     state = gridState,
                     horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
                     verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
+                    // The last row clears the bottom edge once scrolled to the end
+                    contentPadding = PaddingValues(bottom = GRID_BOTTOM_PADDING),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(end = GRID_END_PADDING)

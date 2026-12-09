@@ -101,7 +101,8 @@ fun MainHostApp(
                 modifier = Modifier.fillMaxSize()
             ) {
                 composable(ROUTE_RACK) {
-                    Box(modifier = Modifier.padding(paddingValues)) {
+                    // Only the sides: the rack's header and keyboard bands run under the status and navigation bars
+                    Box(modifier = Modifier.padding(start = edgeToEdgePadding.calculateStartPadding(layoutDirection), end = edgeToEdgePadding.calculateEndPadding(layoutDirection))) {
                         StudioRackScreen(
                             viewModel = viewModel,
                             onNavigateToBrowser = { navController.safeNavigate(ROUTE_BROWSER) },
@@ -136,7 +137,8 @@ fun MainHostApp(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(edgeToEdgePadding)
-                    .padding(SNACKBAR_SCREEN_PADDING)
+                    // The rack's header now starts right under the status bar
+                    .padding(horizontal = SNACKBAR_SCREEN_PADDING)
             )
         }
     }

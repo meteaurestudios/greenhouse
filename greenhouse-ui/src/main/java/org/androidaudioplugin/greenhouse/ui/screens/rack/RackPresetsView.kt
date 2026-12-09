@@ -2,6 +2,7 @@ package org.androidaudioplugin.greenhouse.ui.screens.rack
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import org.androidaudioplugin.greenhouse.ui.theme.TextSecondary
 
 private val PRESET_ITEM_HEIGHT = 38.dp
+private val PRESET_LIST_BOTTOM_PADDING = 12.dp
 private val PRESET_GRID_SPACING = 6.dp
 private val PRESET_ADAPTIVE_MIN_WIDTH = 130.dp
 private val PRESET_PADDING_HORIZONTAL = 12.dp
@@ -104,6 +106,7 @@ fun PluginPresetsView(
             state = gridState,
             horizontalArrangement = Arrangement.spacedBy(PRESET_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(PRESET_GRID_SPACING),
+            contentPadding = PaddingValues(bottom = PRESET_LIST_BOTTOM_PADDING),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(end = 8.dp)

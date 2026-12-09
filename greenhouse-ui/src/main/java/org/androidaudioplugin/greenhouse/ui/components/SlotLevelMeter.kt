@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +69,7 @@ val PEAK_NEEDLE_SIZE_DP = 1.5.dp
 // Main Bar Smoothing Constants (60/120 Hz VSYNC Fluid Follower)
 const val MAIN_BAR_DECAY_TIME_CONSTANT_SEC = 0.08f
 const val MAIN_BAR_MIN_DECAY_PER_SEC = 2.0f
+const val HORIZONTAL_METER_TRACK_ALPHA = 0.5f
 
 fun amplitudeToNormalizedLevel(amplitude: Float): Float {
     if (amplitude <= SILENCE_AMPLITUDE_THRESHOLD) {
@@ -169,7 +171,9 @@ private fun ChannelMeterBar(
     normalizedLevel: Float,
     isClipping: Boolean,
     isActive: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Fills from the left instead of from the bottom. */
+    isHorizontal: Boolean = false
 ) {
     var peakLevel by remember { mutableFloatStateOf(0.0f) }
     var displayedLevel by remember { mutableFloatStateOf(0.0f) }
@@ -233,6 +237,12 @@ private fun ChannelMeterBar(
     }
 
     Canvas(modifier = modifier) {
+        if (isHorizontal) {
+            drawHorizontalMeter(displayedLevel, peakLevel, isClipping)
+
+            return@Canvas
+        }
+
         val totalHeight = size.height
         val barWidth = size.width
         val fillHeight = totalHeight * displayedLevel.coerceIn(0.0f, 1.0f)
@@ -299,3 +309,101 @@ private fun ChannelMeterBar(
     }
 }
 
+
+/** A meter filling from the left: the same colour zones and peak needle as the vertical one. */
+private fun DrawScope.drawHorizontalMeter(displayedLevel: Float, peakLevel: Float, isClipping: Boolean) {
+    val totalWidth = size.width
+    val barHeight = size.height
+    val fillWidth = totalWidth * displayedLevel.coerceIn(0.0f, 1.0f)
+    val corner = CornerRadius(barHeight / 2, barHeight / 2)
+
+    // A faint track, not a black one: an idle meter stays quiet
+    drawRoundRect(
+        color = StudioPanelBorder.copy(alpha = HORIZONTAL_METER_TRACK_ALPHA),
+        size = size,
+        cornerRadius = corner
+    )
+
+    if (fillWidth > 0f) {
+        val gradientBrush = Brush.horizontalGradient(
+            0.0f to MeterNormalColor.copy(alpha = 0.85f),
+            (1.0f - VERTICAL_STOP_NORMAL_TOP) to MeterNormalColor,
+            (1.0f - VERTICAL_STOP_WARNING_BOTTOM) to MeterWarningColor,
+            (1.0f - VERTICAL_STOP_WARNING_TOP) to MeterWarningColor,
+            (1.0f - VERTICAL_STOP_CLIP_BOTTOM) to MeterClipColor,
+            1.0f to MeterClipColor,
+            startX = 0f,
+            endX = totalWidth
+        )
+
+        drawRoundRect(
+            brush = gradientBrush,
+            size = Size(fillWidth, barHeight),
+            cornerRadius = corner
+        )
+    }
+
+    if (peakLevel > SILENCE_PEAK_THRESHOLD) {
+        val needleWidthPx = PEAK_NEEDLE_SIZE_DP.toPx()
+        val needleX = (totalWidth * peakLevel.coerceIn(NORM_MIN, NORM_MAX) - needleWidthPx * NEEDLE_CENTER_OFFSET_MULTIPLIER)
+            .coerceIn(0.0f, totalWidth - needleWidthPx)
+
+        drawRoundRect(
+            color = when {
+                peakLevel >= PEAK_NEEDLE_CLIP_THRESHOLD -> MeterClipColor
+                peakLevel >= PEAK_NEEDLE_WARNING_THRESHOLD -> MeterWarningColor
+                else -> SproutGreenBright
+            },
+            topLeft = Offset(needleX, 0.0f),
+            size = Size(needleWidthPx, barHeight),
+            cornerRadius = CornerRadius(NEEDLE_CORNER_RADIUS_PX, NEEDLE_CORNER_RADIUS_PX)
+        )
+    }
+
+    if (isClipping) {
+        drawRoundRect(
+            color = MeterClipColor,
+            topLeft = Offset(totalWidth - barHeight, 0f),
+            size = Size(barHeight, barHeight),
+            cornerRadius = corner
+        )
+    }
+}
+
+/**
+ * Both channels of a slot's output as two thin bars, one above the other. Drawn empty (just the
+ * tracks) while nothing plays through the slot.
+ */
+@Composable
+fun SlotStereoLevelBar(
+    levelLeft: Float,
+    levelRight: Float,
+    isBypassed: Boolean,
+    isProcessing: Boolean,
+    modifier: Modifier = Modifier,
+    barHeight: Dp = 3.dp,
+    barSpacing: Dp = 2.dp
+) {
+    val isMeterActive = isProcessing && !isBypassed
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(barSpacing)
+    ) {
+        listOf(levelLeft, levelRight).forEach { level ->
+            ChannelMeterBar(
+                normalizedLevel = if (isMeterActive) {
+                    amplitudeToNormalizedLevel(level)
+                } else {
+                    0.0f
+                },
+                isClipping = isMeterActive && level >= CLIP_AMPLITUDE_THRESHOLD,
+                isActive = isMeterActive,
+                isHorizontal = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(barHeight)
+            )
+        }
+    }
+}

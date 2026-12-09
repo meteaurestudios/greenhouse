@@ -2,22 +2,24 @@ package org.androidaudioplugin.greenhouse.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Cozy Greenhouse Botanical Dark Palette
-val StudioBackground = Color(0xFF121614)     // Deep Warm Botanical Slate
-val StudioSurface = Color(0xFF19221C)        // Lush Herb Card Surface
-val StudioSurfaceVariant = Color(0xFF222E26) // Elevated Module Surface
-val StudioSurfaceElevated = Color(0xFF2B3A31)// Active Pill / Elevated Button Container
-val StudioPanelBorder = Color(0xFF33463B)    // Earthy Sage Panel Border
+// Refined Luxury Audio Dark Palette (Neutral Velvet Graphite & Titanium, Zero Green Mud)
+val StudioBackground = Color(0xFF121316)     // Sumptuous Deep Neutral Obsidian
+val StudioSurface = Color(0xFF191B20)        // Satin Dark Titanium Console Surface
+val StudioSurfaceVariant = Color(0xFF23252C) // Tactile Module Well / Card Surface
+val StudioSurfaceElevated = Color(0xFF353944)// Elevated Button & Control Container
+val StudioTileSelected = Color(0xFF353944)   // The selected slot's chip: lighter again
+val StudioTile = Color(0xFF2B2E36)           // Slot chip in the header: a step lighter than the header
+val StudioPanelBorder = Color(0xFF454A57)    // Precision-Milled Neutral Hardware Border
 
-// Mascot & Nature Inspired Accents
-val SproutGreen = Color(0xFF72D5A3)          // Vibrant Sprout / Pea Green (Primary Brand Accent)
-val SproutGreenBright = Color(0xFF86EFAC)    // Bright Sprout Glow
-val BlossomCoral = Color(0xFFFF8A80)         // Warm Blossom Pink / Headphone Coral (Secondary Accent)
-val BlossomCoralSoft = Color(0xFFFFAAA6)     // Rosy Cheek Peach
-val PeriwinkleBlue = Color(0xFFA6BCFF)       // Soft Cozy Lavender-Blue (Icon Backdrop Accent)
-val WarmSunbeam = Color(0xFFFBBF24)          // Sunny Amber Gold
-val TangerineGlow = Color(0xFFFFB066)        // Warm Tangerine (Sequencer Undo Take)
-val BerryRose = Color(0xFFF43F5E)            // Warm Berry Rose (Bypass / Warnings / Clips)
+// Sophisticated Boutique Accents (Warm & Elegant, Not Techy/Geeky)
+val SproutGreen = Color(0xFF5ED5A0)          // Refined Champagne Mint / Organic Jade (Primary Brand Accent)
+val SproutGreenBright = Color(0xFF7DE0B4)    // Luminous Jade Glow
+val BlossomCoral = Color(0xFFFF7A6B)         // Warm Luxury Coral-Rose (Secondary Accent)
+val BlossomCoralSoft = Color(0xFFFFA599)     // Soft Rosy Peach
+val PeriwinkleBlue = Color(0xFF8CA7F8)       // Slate Lavender / Periwinkle (Icon Backdrop Accent)
+val WarmSunbeam = Color(0xFFF5B738)          // Warm Champagne Gold
+val TangerineGlow = Color(0xFFF79440)        // Warm Terracotta Amber (Sequencer Undo Take)
+val BerryRose = Color(0xFFE84360)            // Deep Studio Ruby Rose (Bypass / Record / Warning)
 
 // Backward-compatible Theme Aliases
 val AccentCyan = PeriwinkleBlue
@@ -28,21 +30,30 @@ val DangerRed = BerryRose
 
 val NeonCyan = SproutGreen
 
-// High-Contrast Cozy Typography
-val TextPrimary = Color(0xFFF7FAF6)          // Warm Oat / Cream White
-val TextSecondary = Color(0xFF98AFA0)        // Soft Sage Muted Gray
-val TextMuted = Color(0xFF647D6E)            // Dark Earthy Slate
+// High-Contrast Refined Typography
+val TextPrimary = Color(0xFFF9F9FB)          // Warm Porcelain / Crisp Luxury Ivory
+val TextSecondary = Color(0xFFB6BAC6)        // Neutral Platinum / Warm Titanium Silver
+val TextMuted = Color(0xFF858A9B)            // Refined Slate Graphite
 
 // Hardware Controls & Meters
 // Knob and fader tracks sit on filled control tiles (StudioSurfaceVariant): one step lighter
 val KnobArcBackground = StudioPanelBorder
-val MeterTrackBackground = Color(0xFF121714)
+val MeterTrackBackground = Color(0xFF0F1013)
 val MeterNormalColor = SproutGreen
 val MeterWarningColor = WarmSunbeam
 val MeterClipColor = BerryRose
 
 // Keyboard Colors
-val KeyboardWhiteKey = Color(0xFFF9F7F2)      // Warm Ivory Milk
-val KeyboardBlackKey = Color(0xFF1B221D)      // Deep Moss Slate
-val KeyboardDivider = Color(0xFF26332A)       // Warm Subtle Key Divider
-val KeyboardBlackKeyOutline = Color(0xFF384B3E)
+val KeyboardWhiteKey = Color(0xFFFAF9F6)      // Warm Lustrous Ivory Porcelain
+val KeyboardBlackKey = Color(0xFF1B1D21)      // Satin Ebony / Matte Obsidian
+val KeyboardDivider = Color(0xFF282A30)       // Precision Hairline Slit
+val KeyboardBlackKeyOutline = Color(0xFF383C44)// Milled Bezel
+
+/** The colour that identifies a slot: the instrument's, or an effect's. */
+fun slotAccentColor(slotIndex: Int): Color {
+    return if (slotIndex == 0) {
+        BlossomCoral
+    } else {
+        PeriwinkleBlue
+    }
+}

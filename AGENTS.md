@@ -40,8 +40,8 @@ The project is split into library modules so that downstream apps can build on t
   - Manifest declares the session-sharing `FileProvider` (`${applicationId}.fileprovider`).
 - **`greenhouse-ui/`** (`:greenhouse-ui`): Compose UI.
   - **`greenhouse/ui/MainHostApp.kt`**: Root composable and navigation graph.
-  - **`greenhouse/ui/screens/StudioRackScreen.kt`**: Studio rack UI (Signal chain, slot cards, parameter controls, native plugin surfaces).
-  - **`greenhouse/ui/screens/rack/RackSequencer.kt`**: Sequencer strip in the keyboard card (record, play / stop, read-only lane, tempo / length chip) and its settings sheet.
+  - **`greenhouse/ui/screens/StudioRackScreen.kt`**: Studio rack UI: a header band (app bar and the signal path of slot chips with their level gauges), the selected slot's body (device header, view switch, parameter controls, native plugin surface, presets) and the keyboard band, all full width and running under the system bars.
+  - **`greenhouse/ui/screens/rack/RackSequencer.kt`**: Sequencer tray above the keyboard controls (play / stop, record, tempo, quantize, loop length, undo, a read-only lane with a bar ruler) and its settings sheet.
   - **`greenhouse/ui/screens/PluginBrowserScreen.kt`**: Plugin catalog browser with category filters and search.
   - **`greenhouse/ui/screens/EngineSettingsScreen.kt`**: Audio hardware specs and diagnostic monitor.
   - **`greenhouse/ui/theme/`**, **`greenhouse/ui/components/`**: Theme and reusable controls.
@@ -97,7 +97,7 @@ cmake -S greenhouse-engine/src/test/cpp -B build/engine-test && cmake --build bu
    - Account for system navigation bar insets using `WindowInsets.navigationBars` or `WindowInsets.systemBars`.
 4. **Panels & Controls**:
    - Use the shared style in `greenhouse-ui/.../ui/components/ControlSurface.kt`: `Modifier.panelSurface()` for a rack panel (bordered card), `Modifier.controlSurface()` / `ControlButton` for the controls inside it (`CONTROL_HEIGHT`, `CONTROL_SHAPE`).
-   - Controls inside a panel are filled, without an outline; while on, they take a tint of their accent (`isActive`). Do not nest outlined boxes inside outlined panels.
+   - Controls inside a panel sit one tone above it (`StudioSurfaceElevated`, or the `background` given to `controlSurface()`) with a hairline border. While on (`isActive`) they take a tint of their accent and an accent border ring. No gradients or bevels.
    - Labels and buttons use sentence case ("Play", "Hold", "Load"), never all caps with letter spacing. The monospace, uppercase style is kept for the slot badges and diagnostic text.
 5. **Icon + Text Buttons**:
    - In any button or control combining an icon and text, the icon and text form one group, centered inside the container (`Box(contentAlignment = Alignment.Center)` around the group, or `horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally)`). Never push them apart with `Arrangement.SpaceBetween` or a weighted spacer, and never leave the group start-aligned in a wider container.

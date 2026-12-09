@@ -49,12 +49,20 @@ fun StepperControl(
     iconSize: Dp = STEPPER_ICON_SIZE,
     fontSize: TextUnit = CONTROL_LABEL_FONT_SIZE,
     /** Width kept for the label, so the steps do not move as it changes; null to fit it. */
-    labelWidth: Dp? = null
+    labelWidth: Dp? = null,
+    /** Without its own surface, to sit inside another control. */
+    isFlat: Boolean = false
 ) {
     Row(
         modifier = modifier
             .height(height)
-            .controlSurface(),
+            .then(
+                if (isFlat) {
+                    Modifier
+                } else {
+                    Modifier.controlSurface()
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StepButton(Icons.Default.Remove, decrementDescription, canDecrement, height, iconSize, onDecrement)

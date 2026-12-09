@@ -6,6 +6,7 @@ import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -51,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -84,7 +87,9 @@ import org.androidaudioplugin.greenhouse.ui.theme.BerryRose
 import org.androidaudioplugin.greenhouse.ui.theme.BlossomCoral
 import org.androidaudioplugin.greenhouse.ui.theme.SproutGreen
 import org.androidaudioplugin.greenhouse.ui.theme.StudioBackground
+import org.androidaudioplugin.greenhouse.ui.theme.StudioPanelBorder
 import org.androidaudioplugin.greenhouse.ui.theme.StudioSurfaceElevated
+import org.androidaudioplugin.greenhouse.ui.theme.StudioSurfaceVariant
 import org.androidaudioplugin.greenhouse.ui.theme.TextMuted
 import org.androidaudioplugin.greenhouse.ui.theme.TextPrimary
 import org.androidaudioplugin.greenhouse.ui.theme.TextSecondary
@@ -109,8 +114,20 @@ private val SEGMENT_SHAPE = RoundedCornerShape(CONTROL_CORNER_RADIUS - SEGMENT_I
 private val SEGMENT_HORIZONTAL_PADDING = 10.dp
 private val SEGMENT_CONTENT_SPACING = 5.dp
 private val SEGMENT_ICON_SIZE = 14.dp
-private val SURFACE_CORNER_RADIUS = 12.dp
 private val SURFACE_TOOLBAR_SPACING = 8.dp
+private val TOOLBAR_CORNER_RADIUS = 12.dp
+private val TOOLBAR_POINTER_WIDTH = 14.dp
+private val TOOLBAR_POINTER_HEIGHT = 6.dp
+private val TOOLBAR_POINTER_LIFT = 4.dp
+private val FOLDED_NAME_FONT_SIZE = 12.sp
+private val FOLDED_NAME_BOTTOM_PADDING = 4.dp
+private val SURFACE_SHAPE = RoundedCornerShape(12.dp)
+private val TOOLBAR_SEGMENT_HEIGHT = 33.dp
+private val TOOLBAR_PART_SPACING = 4.dp
+private val TOOLBAR_ICON_SIZE = 18.dp
+private val TOOLBAR_DIVIDER_WIDTH = 1.dp
+private val TOOLBAR_DIVIDER_HEIGHT = 16.dp
+private const val TOOLBAR_DIVIDER_ALPHA = 0.7f
 
 private val FALLBACK_CARD_MAX_WIDTH = 420.dp
 private val FALLBACK_CARD_PADDING = 24.dp
@@ -137,84 +154,144 @@ sealed interface NativeUiStatus {
     ) : NativeUiStatus
 }
 
+/**
+ * The plugin UI's controls as one bar: the zoom stepper, then (once zoomed in) Tweak / Move, then
+ * fullscreen, divided by fine lines on one shared track like the views' switch above it.
+ */
 @Composable
-fun NativeSurfaceZoomToolbar(
+fun NativeSurfaceToolbar(
     isFitMode: Boolean,
     displayedScale: Float,
+    isMoveMode: Boolean,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
+    onSelectTweakMode: () -> Unit,
+    onSelectMoveMode: () -> Unit,
     showFullscreenButton: Boolean,
     isFullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CONTROL_SPACING)
-    ) {
-        // Zoom stepper: zooming out is disabled in FIT mode
-        StepperControl(
-            label = "${(displayedScale * PERCENT_SCALE).toInt()}%",
-            canDecrement = !isFitMode,
-            canIncrement = true,
-            decrementDescription = "Zoom Out",
-            incrementDescription = "Zoom In",
-            onDecrement = onZoomOut,
-            onIncrement = onZoomIn,
-            labelWidth = ZOOM_LABEL_WIDTH
-        )
+    Column(
+        modifier = modifier.layout { measurable, constraints ->
+            // Moved up into the gap under the switch, so the pointer is close to the view it points at
+            val lift = TOOLBAR_POINTER_LIFT.roundToPx()
+            val placeable = measurable.measure(constraints)
 
-        if (showFullscreenButton) {
-            ControlButton(
-                label = null,
-                icon = if (isFullscreen) {
-                    Icons.Default.FullscreenExit
-                } else {
-                    Icons.Default.Fullscreen
-                },
-                contentDescription = if (isFullscreen) {
-                    "Exit Fullscreen"
-                } else {
-                    "Fullscreen"
-                },
-                isActive = isFullscreen,
-                onClick = onToggleFullscreen
-            )
+            layout(placeable.width, placeable.height - lift) {
+                placeable.place(0, -lift)
+            }
+        },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Points up at the Plugin UI view of the switch above, which this bar belongs to
+        Canvas(modifier = Modifier.size(width = TOOLBAR_POINTER_WIDTH, height = TOOLBAR_POINTER_HEIGHT)) {
+            val pointer = Path().apply {
+                moveTo(0f, size.height)
+                lineTo(size.width / 2f, 0f)
+                lineTo(size.width, size.height)
+                close()
+            }
+
+            drawPath(pointer, StudioSurfaceVariant)
         }
-    }
+
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(TOOLBAR_CORNER_RADIUS))
+                .background(StudioSurfaceVariant)
+                .padding(SEGMENT_INSET),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(TOOLBAR_PART_SPACING)
+        ) {
+            // Zoom stepper: zooming out is disabled in FIT mode
+            StepperControl(
+                label = "${(displayedScale * PERCENT_SCALE).toInt()}%",
+                canDecrement = !isFitMode,
+                canIncrement = true,
+                decrementDescription = "Zoom Out",
+                incrementDescription = "Zoom In",
+                onDecrement = onZoomOut,
+                onIncrement = onZoomIn,
+                height = TOOLBAR_SEGMENT_HEIGHT,
+                labelWidth = ZOOM_LABEL_WIDTH,
+                isFlat = true
+            )
+
+            // Touches go to the plugin UI (Tweak) or pan it (Move): only once zoomed in
+            if (!isFitMode) {
+                ToolbarDivider()
+
+                Row(
+                    modifier = Modifier.height(TOOLBAR_SEGMENT_HEIGHT),
+                    horizontalArrangement = Arrangement.spacedBy(SEGMENT_INSET)
+                ) {
+                    InteractionSegment(
+                        label = "Tweak",
+                        icon = Icons.Default.TouchApp,
+                        isSelected = !isMoveMode,
+                        onClick = onSelectTweakMode
+                    )
+
+                    InteractionSegment(
+                        label = "Move",
+                        icon = Icons.Default.OpenWith,
+                        isSelected = isMoveMode,
+                        onClick = onSelectMoveMode
+                    )
+                }
+            }
+
+            if (showFullscreenButton) {
+                ToolbarDivider()
+
+                Box(
+                    modifier = Modifier
+                        .size(TOOLBAR_SEGMENT_HEIGHT)
+                        .clip(SEGMENT_SHAPE)
+                        .background(
+                            if (isFullscreen) {
+                                StudioSurfaceElevated
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .clickable(onClick = onToggleFullscreen),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFullscreen) {
+                            Icons.Default.FullscreenExit
+                        } else {
+                            Icons.Default.Fullscreen
+                        },
+                        contentDescription = if (isFullscreen) {
+                            "Exit Fullscreen"
+                        } else {
+                            "Fullscreen"
+                        },
+                        tint = if (isFullscreen) {
+                            TextPrimary
+                        } else {
+                            TextSecondary
+                        },
+                        modifier = Modifier.size(TOOLBAR_ICON_SIZE)
+                    )
+                }
+            }
+        }
+        }
 }
 
-/** Tweak (touches go to the plugin UI) or Move (touches pan it), as one segmented control. */
+/** A fine vertical line between the parts of the toolbar. */
 @Composable
-fun NativeSurfaceInteractionToggle(
-    isMoveMode: Boolean,
-    onSelectTweakMode: () -> Unit,
-    onSelectMoveMode: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .height(CONTROL_HEIGHT)
-            .controlSurface()
-            .padding(SEGMENT_INSET),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(SEGMENT_INSET)
-    ) {
-        InteractionSegment(
-            label = "Tweak",
-            icon = Icons.Default.TouchApp,
-            isSelected = !isMoveMode,
-            onClick = onSelectTweakMode
-        )
-
-        InteractionSegment(
-            label = "Move",
-            icon = Icons.Default.OpenWith,
-            isSelected = isMoveMode,
-            onClick = onSelectMoveMode
-        )
-    }
+private fun ToolbarDivider() {
+    Box(
+        modifier = Modifier
+            .width(TOOLBAR_DIVIDER_WIDTH)
+            .height(TOOLBAR_DIVIDER_HEIGHT)
+            .background(StudioPanelBorder.copy(alpha = TOOLBAR_DIVIDER_ALPHA))
+    )
 }
 
 @Composable
@@ -277,7 +354,7 @@ fun NativeUiLoadingView(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(SURFACE_CORNER_RADIUS))
+            .clip(SURFACE_SHAPE)
             .background(StudioBackground),
         contentAlignment = Alignment.Center
     ) {
@@ -306,7 +383,7 @@ fun NativePluginSurfaceViewer(
 ) {
     BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(SURFACE_CORNER_RADIUS))
+            .clip(SURFACE_SHAPE)
             .background(StudioBackground),
         contentAlignment = Alignment.Center
     ) {
@@ -697,80 +774,66 @@ fun NativePluginSurfaceContainer(
                     modifier = modifier.fillMaxSize()
                 ) {
                     // Dedicated Top Toolbar Row above the native surface
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = SURFACE_TOOLBAR_SPACING),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(CONTROL_SPACING)
-                        ) {
-                            NativeSurfaceZoomToolbar(
-                                isFitMode = zoomState.isFitMode,
-                                displayedScale = displayedScale,
-                                onZoomIn = {
-                                    val base = if (zoomState.isFitMode) {
-                                        calculatedFitScale
-                                    } else {
-                                        zoomState.currentScale
-                                    }
-
-                                    val target = (Math.round((base + NATIVE_UI_ZOOM_STEP) * NATIVE_UI_ZOOM_ROUNDING_SCALE) / NATIVE_UI_ZOOM_ROUNDING_SCALE).toFloat().coerceIn(NATIVE_UI_MIN_SCALE, NATIVE_UI_MAX_SCALE)
-
-                                    zoomState.isFitMode = false
-                                    zoomState.currentScale = target
-                                },
-                                onZoomOut = {
-                                    val base = if (zoomState.isFitMode) {
-                                        calculatedFitScale
-                                    } else {
-                                        zoomState.currentScale
-                                    }
-
-                                    val target = (Math.round((base - NATIVE_UI_ZOOM_STEP) * NATIVE_UI_ZOOM_ROUNDING_SCALE) / NATIVE_UI_ZOOM_ROUNDING_SCALE).toFloat()
-
-                                    if (target <= calculatedFitScale + NATIVE_UI_FIT_SNAP_THRESHOLD) {
-                                        zoomState.isFitMode = true
-                                        zoomState.isMoveMode = false
-                                        zoomState.panOffsetX = 0f
-                                        zoomState.panOffsetY = 0f
-                                    } else {
-                                        zoomState.isFitMode = false
-                                        zoomState.currentScale = target
-                                    }
-                                },
-                                showFullscreenButton = true,
-                                isFullscreen = isRackFolded,
-                                onToggleFullscreen = onToggleFoldRack
-                            )
-
-                            if (!zoomState.isFitMode) {
-                                NativeSurfaceInteractionToggle(
-                                    isMoveMode = zoomState.isMoveMode,
-                                    onSelectTweakMode = {
-                                        zoomState.isMoveMode = false
-                                    },
-                                    onSelectMoveMode = {
-                                        zoomState.isMoveMode = true
-                                    }
-                                )
-                            }
-                        }
-
+                        // Full screen, nothing else says which plugin this is
                         if (isRackFolded) {
                             Text(
                                 text = plugin.displayName,
-                                fontSize = 12.sp,
+                                fontSize = FOLDED_NAME_FONT_SIZE,
                                 fontWeight = FontWeight.Bold,
                                 color = TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(start = 8.dp)
+                                modifier = Modifier.padding(bottom = FOLDED_NAME_BOTTOM_PADDING)
                             )
                         }
+
+                        NativeSurfaceToolbar(
+                            isFitMode = zoomState.isFitMode,
+                            displayedScale = displayedScale,
+                            isMoveMode = zoomState.isMoveMode,
+                            onSelectTweakMode = { zoomState.isMoveMode = false },
+                            onSelectMoveMode = { zoomState.isMoveMode = true },
+                            onZoomIn = {
+                                val base = if (zoomState.isFitMode) {
+                                    calculatedFitScale
+                                } else {
+                                    zoomState.currentScale
+                                }
+
+                                val target = (Math.round((base + NATIVE_UI_ZOOM_STEP) * NATIVE_UI_ZOOM_ROUNDING_SCALE) / NATIVE_UI_ZOOM_ROUNDING_SCALE).toFloat().coerceIn(NATIVE_UI_MIN_SCALE, NATIVE_UI_MAX_SCALE)
+
+                                zoomState.isFitMode = false
+                                zoomState.currentScale = target
+                            },
+                            onZoomOut = {
+                                val base = if (zoomState.isFitMode) {
+                                    calculatedFitScale
+                                } else {
+                                    zoomState.currentScale
+                                }
+
+                                val target = (Math.round((base - NATIVE_UI_ZOOM_STEP) * NATIVE_UI_ZOOM_ROUNDING_SCALE) / NATIVE_UI_ZOOM_ROUNDING_SCALE).toFloat()
+
+                                if (target <= calculatedFitScale + NATIVE_UI_FIT_SNAP_THRESHOLD) {
+                                    zoomState.isFitMode = true
+                                    zoomState.isMoveMode = false
+                                    zoomState.panOffsetX = 0f
+                                    zoomState.panOffsetY = 0f
+                                } else {
+                                    zoomState.isFitMode = false
+                                    zoomState.currentScale = target
+                                }
+                            },
+                            showFullscreenButton = true,
+                            isFullscreen = isRackFolded,
+                            onToggleFullscreen = onToggleFoldRack
+                        )
                     }
 
                     // Sizable Centered Native Surface View + Smooth Loading Overlay

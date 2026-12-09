@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +72,7 @@ import org.androidaudioplugin.greenhouse.ui.theme.WarningOrange
 private const val CPU_HIGH_THRESHOLD_PERCENT = 80f
 private const val CPU_MEDIUM_THRESHOLD_PERCENT = 50f
 private val DSP_PILL_PADDING_HORIZONTAL = 10.dp
-private val DSP_PILL_PADDING_VERTICAL = 5.dp
+private val DSP_PILL_PADDING_VERTICAL = 4.dp
 private val DSP_PILL_SPACING = 6.dp
 private val DSP_LED_SIZE = 6.dp
 private val DSP_METER_BAR_WIDTH = 24.dp
@@ -81,22 +83,27 @@ private const val DSP_WIDEST_VALUE = "100%"
 
 private val BANNER_LOGO_SIZE = 28.dp
 private val BANNER_LOGO_ICON_SIZE = 16.dp
-private val BANNER_SETTINGS_BUTTON_SIZE = 30.dp
-private val BANNER_SETTINGS_ICON_SIZE = 16.dp
+private val BANNER_SETTINGS_BUTTON_SIZE = 28.dp
+private val BANNER_SETTINGS_ICON_SIZE = 15.dp
+private val BANNER_BUTTON_BORDER_WIDTH = 1.dp
 internal val BANNER_CORNER_RADIUS = 20.dp
 private val BANNER_SPACING = 10.dp
 internal val BANNER_PADDING_HORIZONTAL = 10.dp
-private val BANNER_PADDING_VERTICAL = 10.dp
+private val BANNER_PADDING_VERTICAL = 4.dp
+// More above the first line than under it
+private val BANNER_PADDING_TOP = 10.dp
 // Tight line heights keep the session name close under the title
 private val BANNER_TITLE_LINE_HEIGHT = 16.sp
 private val BANNER_TITLE_FONT_SIZE = 15.sp
 private val BANNER_TITLE_MIN_FONT_SIZE = 11.sp
 // Narrower screens (e.g. 360dp phones) get a smaller emblem, and a smaller title if needed, so the title fits
 internal const val BANNER_COMPACT_SCREEN_WIDTH_DP = 380
-private val COMPACT_BANNER_LOGO_SIZE = 24.dp
-private val COMPACT_BANNER_LOGO_ICON_SIZE = 14.dp
+private val COMPACT_BANNER_LOGO_SIZE = 28.dp
+private val COMPACT_BANNER_LOGO_ICON_SIZE = 16.dp
 private val COMPACT_BANNER_TITLE_MIN_FONT_SIZE = 10.sp
 private val BANNER_SESSION_LINE_HEIGHT = 12.sp
+private const val BANNER_LOGO_BORDER_ALPHA = 0.55f
+private const val BANNER_LOGO_TINT_ALPHA = 0.10f
 
 @Composable
 fun MasterControlBanner(
@@ -112,15 +119,19 @@ fun MasterControlBanner(
     val isCompact = LocalConfiguration.current.screenWidthDp < BANNER_COMPACT_SCREEN_WIDTH_DP
 
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(BANNER_CORNER_RADIUS)),
-        colors = CardDefaults.cardColors(containerColor = StudioSurfaceVariant)
+        modifier = modifier.fillMaxWidth(),
+        // No surface of its own: the rack's header draws it, with the slots under the bar
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = BANNER_PADDING_HORIZONTAL, vertical = BANNER_PADDING_VERTICAL)
+                .padding(
+                    start = BANNER_PADDING_HORIZONTAL,
+                    end = BANNER_PADDING_HORIZONTAL,
+                    top = BANNER_PADDING_TOP,
+                    bottom = BANNER_PADDING_VERTICAL
+                )
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -146,9 +157,16 @@ fun MasterControlBanner(
                             )
                             .clip(CircleShape)
                             .background(StudioSurfaceElevated)
-                            .border(1.dp, SproutGreen.copy(alpha = 0.45f), CircleShape),
+                            .border(1.dp, SproutGreen.copy(alpha = BANNER_LOGO_BORDER_ALPHA), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(SproutGreen.copy(alpha = BANNER_LOGO_TINT_ALPHA))
+                        )
+
                         Icon(
                             imageVector = Icons.Default.Spa,
                             contentDescription = "Greenhouse Emblem",
@@ -237,6 +255,7 @@ fun MasterControlBanner(
                             .size(BANNER_SETTINGS_BUTTON_SIZE)
                             .clip(CircleShape)
                             .background(StudioSurfaceElevated)
+                            .border(BANNER_BUTTON_BORDER_WIDTH, StudioPanelBorder, CircleShape)
                             .clickable { onOpenSessionDialog() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -254,6 +273,7 @@ fun MasterControlBanner(
                             .size(BANNER_SETTINGS_BUTTON_SIZE)
                             .clip(CircleShape)
                             .background(StudioSurfaceElevated)
+                            .border(BANNER_BUTTON_BORDER_WIDTH, StudioPanelBorder, CircleShape)
                             .clickable { onOpenSettings() },
                         contentAlignment = Alignment.Center
                     ) {
