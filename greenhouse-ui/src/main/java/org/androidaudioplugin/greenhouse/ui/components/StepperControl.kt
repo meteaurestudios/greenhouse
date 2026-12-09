@@ -44,8 +44,9 @@ fun StepperControl(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Also the width of each step. */
     height: Dp = CONTROL_HEIGHT,
+    /** The width of each step. */
+    stepWidth: Dp = height,
     iconSize: Dp = STEPPER_ICON_SIZE,
     fontSize: TextUnit = CONTROL_LABEL_FONT_SIZE,
     /** Width kept for the label, so the steps do not move as it changes; null to fit it. */
@@ -65,7 +66,7 @@ fun StepperControl(
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        StepButton(Icons.Default.Remove, decrementDescription, canDecrement, height, iconSize, onDecrement)
+        StepButton(Icons.Default.Remove, decrementDescription, canDecrement, stepWidth, height, iconSize, onDecrement)
 
         Text(
             text = label,
@@ -82,7 +83,7 @@ fun StepperControl(
             }
         )
 
-        StepButton(Icons.Default.Add, incrementDescription, canIncrement, height, iconSize, onIncrement)
+        StepButton(Icons.Default.Add, incrementDescription, canIncrement, stepWidth, height, iconSize, onIncrement)
     }
 }
 
@@ -91,13 +92,14 @@ private fun StepButton(
     icon: ImageVector,
     contentDescription: String,
     isEnabled: Boolean,
-    size: Dp,
+    width: Dp,
+    height: Dp,
     iconSize: Dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(size)
+            .size(width = width, height = height)
             .clickable(
                 interactionSource = null,
                 indication = ripple(bounded = false, radius = STEPPER_RIPPLE_RADIUS),

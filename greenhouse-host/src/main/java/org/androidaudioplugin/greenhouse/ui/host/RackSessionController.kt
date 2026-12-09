@@ -189,6 +189,45 @@ class RackSessionController(
         }
     }
 
+    /** Gives the saved session that is open a new name: its file is rewritten under that name and the old one removed. */
+    fun renameActiveSession(newName: String, onComplete: ((Boolean) -> Unit)? = null) {
+        val trimmed = newName.trim()
+        val file = currentSessionFile
+
+        if (file == null || trimmed.isBlank() || isSessionNameTaken(trimmed, ignoreFile = file)) {
+            onComplete?.invoke(false)
+            return
+        }
+
+        scope.launch(Dispatchers.IO) {
+            val preset = sessionManager.loadPreset(file)
+            val renamedFile = preset?.let { sessionManager.savePreset(trimmed, it) }
+
+            // The same file when only the case changed: nothing to remove
+            if (renamedFile != null && renamedFile.absolutePath != file.absolutePath) {
+                sessionManager.deletePreset(file)
+            }
+
+            withContext(Dispatchers.Main) {
+                refreshSavedSessions()
+
+                if (renamedFile != null) {
+                    // Another session may have been opened while the file was rewritten: leave it as it is
+                    if (currentSessionFile == file) {
+                        currentSessionName = trimmed
+                        currentSessionFile = renamedFile
+                    }
+
+                    postStatus("Renamed to '$trimmed'.")
+                } else {
+                    postStatus("Couldn't rename '${file.nameWithoutExtension}'.")
+                }
+
+                onComplete?.invoke(renamedFile != null)
+            }
+        }
+    }
+
     fun deleteSession(header: RackPresetHeader) {
         scope.launch(Dispatchers.IO) {
             val deleted = sessionManager.deletePreset(header.file)

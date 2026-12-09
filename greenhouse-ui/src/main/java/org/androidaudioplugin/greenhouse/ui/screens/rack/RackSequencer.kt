@@ -196,6 +196,8 @@ private val BPM_FIELD_VALUE_WIDTH = 72.dp
 // The whole tempo field, which the quantize dropdown matches
 private val BPM_FIELD_WIDTH = BPM_STEP_WIDTH * 2 + BPM_FIELD_VALUE_WIDTH
 private const val BPM_TEXT_MAX_LENGTH = 5
+// A wide digit, to size the loop length's room
+private const val LENGTH_RESERVED_DIGIT = '8'
 private const val MIDI_FILE_EXTENSION = ".mid"
 private val MIDI_IMPORT_MIME_TYPES = arrayOf(SequencerController.MIDI_FILE_MIME_TYPE, "audio/x-midi", "*/*")
 
@@ -497,16 +499,30 @@ private fun LengthDropdown(sequencer: SequencerController) {
         (listOf(MidiSequencer.AUTO_LENGTH_BARS) + (SequencerController.LENGTH_OPTIONS + bars).sorted()).distinct()
     }
 
+    val label = { option: Int ->
+        when {
+            option != MidiSequencer.AUTO_LENGTH_BARS -> formatLength(option)
+            isAuto -> "Auto ($bars)"
+            else -> "Auto"
+        }
+    }
+    // The strip is tight: the closed dropdown shows the number (the loop icon says what it is), the menu the full text
+    val displayLabel = { option: Int ->
+        when {
+            option != MidiSequencer.AUTO_LENGTH_BARS -> option.toString()
+            else -> "Auto"
+        }
+    }
+    // Room for the widest value (a number or Auto), so the neighbours do not move as it changes
+    val widestDigits = LENGTH_RESERVED_DIGIT.toString().repeat(options.max().toString().length)
+    val reservedLabels = listOf("Auto", widestDigits)
+
     SettingsDropdown(
         options = options,
         selected = sequencer.settings.lengthBars,
-        label = { option ->
-            when {
-                option != MidiSequencer.AUTO_LENGTH_BARS -> formatLength(option)
-                isAuto -> "Auto ($bars)"
-                else -> "Auto"
-            }
-        },
+        label = label,
+        displayLabel = displayLabel,
+        reservedLabels = reservedLabels,
         icon = {
             Icon(
                 imageVector = Icons.Default.Repeat,
@@ -1404,7 +1420,11 @@ private fun <T> SettingsDropdown(
     onSelect: (T) -> Unit,
     icon: (@Composable () -> Unit)? = null,
     height: Dp = SETTINGS_CONTROL_HEIGHT,
-    minWidth: Dp = SETTINGS_DROPDOWN_MIN_WIDTH
+    minWidth: Dp = SETTINGS_DROPDOWN_MIN_WIDTH,
+    /** Every label the value can show: it keeps the width of the widest, so the neighbours do not move as it changes. */
+    reservedLabels: List<String> = emptyList(),
+    /** What the closed dropdown shows for the selected option, when shorter than its menu entry. */
+    displayLabel: (T) -> String = label
 ) {
     var isExpanded by remember { mutableStateOf(false) }
 
@@ -1425,13 +1445,30 @@ private fun <T> SettingsDropdown(
                 Spacer(modifier = Modifier.width(DROPDOWN_ICON_SPACING))
             }
 
-            Text(
-                text = label(selected),
-                fontSize = SETTINGS_TEXT_SIZE,
-                style = tabularTextStyle,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
-            )
+            Box(contentAlignment = Alignment.Center) {
+                // The other labels are laid out unseen and unread, for their width
+                for (reserved in reservedLabels) {
+                    Text(
+                        text = reserved,
+                        fontSize = SETTINGS_TEXT_SIZE,
+                        style = tabularTextStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .alpha(0f)
+                            .clearAndSetSemantics {}
+                    )
+                }
+
+                Text(
+                    text = displayLabel(selected),
+                    fontSize = SETTINGS_TEXT_SIZE,
+                    style = tabularTextStyle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1
+                )
+            }
 
             Icon(
                 imageVector = Icons.Default.ArrowDropDown,

@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -27,15 +25,15 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.rounded.Eco
-import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -51,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -102,30 +99,17 @@ import java.util.Locale
 // Dialog frame
 private val DIALOG_PADDING = 20.dp
 private const val DIALOG_WIDTH_FRACTION = 0.94f
-private const val DIALOG_MAX_HEIGHT_FRACTION = 0.85f
+private const val DIALOG_MAX_HEIGHT_FRACTION = 0.7f
 private val SECTION_SPACING = 16.dp
-private val HEADER_TITLE_BUTTON_GAP = 12.dp
-private val HEADER_TO_LIST_SPACING = 8.dp
+private val TITLE_TO_CONTENT_SPACING = 6.dp
+private val HEADER_TO_LIST_SPACING = 4.dp
 
 // Cards & rows
 private val CARD_CORNER_RADIUS = 14.dp
 private val CURRENT_CARD_H_PADDING = 14.dp
 private val CURRENT_CARD_V_PADDING = 12.dp
 private val CURRENT_LABEL_SPACING = 2.dp
-private const val CURRENT_CARD_TINT_ALPHA = 0.08f
-private val CURRENT_LABEL_ICON_SIZE = 12.dp
-private val CURRENT_LABEL_ICON_GAP = 4.dp
 
-// Decorative leaves tucked into the current session card's top-right corner
-private val LEAF_LARGE_SIZE = 96.dp
-private val LEAF_LARGE_OFFSET_X = 22.dp
-private val LEAF_LARGE_OFFSET_Y = (-18).dp
-private const val LEAF_LARGE_ROTATION = -24f
-private val LEAF_SMALL_SIZE = 40.dp
-private val LEAF_SMALL_OFFSET_X = (-64).dp
-private val LEAF_SMALL_OFFSET_Y = 10.dp
-private const val LEAF_SMALL_ROTATION = 16f
-private const val LEAF_ALPHA = 0.08f
 private val ROW_START_PADDING = 14.dp
 private val ROW_END_PADDING = 4.dp
 private val ROW_VERTICAL_PADDING = 10.dp
@@ -147,7 +131,6 @@ private val SMALL_ICON_SIZE = 14.dp
 
 // Text actions
 private val TEXT_ACTION_CORNER_RADIUS = 8.dp
-private val TEXT_ACTION_H_PADDING = 10.dp
 private val TEXT_ACTION_V_PADDING = 6.dp
 
 // Session action buttons (Save / Load)
@@ -211,11 +194,10 @@ fun RackSessionDialog(
                 onNewSession = {
                     focusManager.clearFocus()
                     showNewSessionConfirmation = true
-                },
-                onClose = onDismissRequest
+                }
             )
 
-            Spacer(modifier = Modifier.height(SECTION_SPACING))
+            Spacer(modifier = Modifier.height(TITLE_TO_CONTENT_SPACING))
 
             CurrentSessionCard(viewModel = viewModel)
 
@@ -323,35 +305,28 @@ fun RackSessionDialog(
 
 @Composable
 private fun DialogHeader(
-    onNewSession: () -> Unit,
-    onClose: () -> Unit
+    onNewSession: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "Sessions",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
+        // Inset like the button on the right (and like the Saved row): the same margin on both sides
+        Text(
+            text = "Sessions",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary,
+            modifier = Modifier.padding(start = SESSION_BUTTON_H_PADDING)
+        )
 
-            Spacer(modifier = Modifier.width(HEADER_TITLE_BUTTON_GAP))
-
-            SessionActionButton(
-                label = "New",
-                style = SessionButtonStyle.Tonal,
-                onClick = onNewSession
-            )
-        }
-
-        GhostIconButton(
-            icon = Icons.Default.Close,
-            contentDescription = "Close",
-            onClick = onClose
+        // Quiet and away from the title: it empties the rack, so it should not be hit by mistake
+        SessionActionButton(
+            label = "New session",
+            style = SessionButtonStyle.Subtle,
+            leadingIcon = Icons.Default.Add,
+            onClick = onNewSession
         )
     }
 }
@@ -367,6 +342,8 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
     val hasActiveSession = !activeSessionName.isNullOrBlank()
     var nameInput by remember { mutableStateOf(TextFieldValue()) }
     var isSaveAsExpanded by remember { mutableStateOf(false) }
+    // The name field renames the open session instead of saving a copy
+    var isRenaming by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var saveFeedback by remember { mutableStateOf(SaveFeedback.Idle) }
 
@@ -396,7 +373,14 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
     val showNameInput = !hasActiveSession || isSaveAsExpanded
     val shape = RoundedCornerShape(CARD_CORNER_RADIUS)
 
-    val isNameTaken = viewModel.sessions.isSessionNameTaken(nameInput.text)
+    val isNameTaken = viewModel.sessions.isSessionNameTaken(
+        nameInput.text,
+        ignoreFile = if (isRenaming) {
+            viewModel.sessions.currentSessionFile
+        } else {
+            null
+        }
+    )
 
     val nameWarning = if (isNameTaken) {
         "There's already one called \"${nameInput.text.trim()}\". Try another name."
@@ -410,14 +394,32 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
             text = initialName,
             selection = TextRange(0, initialName.length)
         )
+        isRenaming = false
+        isSaveAsExpanded = true
+    }
+
+    val openRename = {
+        val name = activeSessionName ?: ""
+
+        nameInput = TextFieldValue(
+            text = name,
+            selection = TextRange(0, name.length)
+        )
+        isRenaming = true
         isSaveAsExpanded = true
     }
 
     val submitName = {
         if (nameInput.text.isNotBlank() && !isNameTaken) {
-            saveFeedback = SaveFeedback.Saving
-            viewModel.sessions.saveSession(nameInput.text, onSaveFinished)
+            if (isRenaming) {
+                viewModel.sessions.renameActiveSession(nameInput.text)
+            } else {
+                saveFeedback = SaveFeedback.Saving
+                viewModel.sessions.saveSession(nameInput.text, onSaveFinished)
+            }
+
             nameInput = TextFieldValue()
+            isRenaming = false
             isSaveAsExpanded = false
             focusManager.clearFocus()
         }
@@ -427,37 +429,8 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(SproutGreen.copy(alpha = CURRENT_CARD_TINT_ALPHA))
+            .background(StudioSurfaceVariant)
     ) {
-        // Decorative leaves, drawn first so they sit behind the content; the card's clip crops them.
-        // matchParentSize: this layer takes the card's size without affecting it, and
-        // wrapContentSize(unbounded) lets the leaves overflow it instead of stretching the card.
-        Box(modifier = Modifier.matchParentSize()) {
-            Icon(
-                imageVector = Icons.Rounded.Eco,
-                contentDescription = null,
-                tint = SproutGreen.copy(alpha = LEAF_ALPHA),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                    .offset(x = LEAF_LARGE_OFFSET_X, y = LEAF_LARGE_OFFSET_Y)
-                    .rotate(LEAF_LARGE_ROTATION)
-                    .size(LEAF_LARGE_SIZE)
-            )
-
-            Icon(
-                imageVector = Icons.Rounded.Spa,
-                contentDescription = null,
-                tint = SproutGreen.copy(alpha = LEAF_ALPHA),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
-                    .offset(x = LEAF_SMALL_OFFSET_X, y = LEAF_SMALL_OFFSET_Y)
-                    .rotate(LEAF_SMALL_ROTATION)
-                    .size(LEAF_SMALL_SIZE)
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -469,15 +442,6 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Eco,
-                            contentDescription = null,
-                            tint = SproutGreen,
-                            modifier = Modifier.size(CURRENT_LABEL_ICON_SIZE)
-                        )
-
-                        Spacer(modifier = Modifier.width(CURRENT_LABEL_ICON_GAP))
-
                         Text(
                             text = "Current session",
                             fontSize = 11.sp,
@@ -559,6 +523,18 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
                             expanded = showMenu,
                             onDismiss = { showMenu = false }
                         ) {
+                            // Only a saved session has a file to rename
+                            if (viewModel.sessions.currentSessionFile != null) {
+                                SessionMenuItem(
+                                    icon = Icons.Default.Edit,
+                                    label = "Rename",
+                                    onClick = {
+                                        showMenu = false
+                                        openRename()
+                                    }
+                                )
+                            }
+
                             SessionMenuItem(
                                 icon = Icons.Default.SaveAs,
                                 label = "Save as",
@@ -581,10 +557,16 @@ private fun CurrentSessionCard(viewModel: HostViewModel) {
                     onValueChange = { nameInput = it },
                     onSubmit = submitName,
                     warning = nameWarning,
+                    submitLabel = if (isRenaming) {
+                        "Rename"
+                    } else {
+                        "Save"
+                    },
                     requestFocusOnShow = hasActiveSession,
                     onCancel = if (hasActiveSession) {
                         {
                             nameInput = TextFieldValue()
+                            isRenaming = false
                             isSaveAsExpanded = false
                             focusManager.clearFocus()
                         }
@@ -603,6 +585,7 @@ private fun SessionNameField(
     onValueChange: (TextFieldValue) -> Unit,
     onSubmit: () -> Unit,
     warning: String?,
+    submitLabel: String,
     requestFocusOnShow: Boolean,
     onCancel: (() -> Unit)?
 ) {
@@ -676,7 +659,7 @@ private fun SessionNameField(
             Spacer(modifier = Modifier.width(INLINE_GAP))
 
             SessionActionButton(
-                label = "Save",
+                label = submitLabel,
                 style = SessionButtonStyle.Primary,
                 enabled = value.text.isNotBlank() && warning == null,
                 onClick = onSubmit
@@ -715,7 +698,11 @@ private fun SavedSessionsHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Inset like the title above and like Import on the right: the same margin on both sides
+        Row(
+            modifier = Modifier.padding(start = SESSION_BUTTON_H_PADDING),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = "Saved",
                 fontSize = 13.sp,
@@ -736,7 +723,7 @@ private fun SavedSessionsHeader(
             modifier = Modifier
                 .clip(RoundedCornerShape(TEXT_ACTION_CORNER_RADIUS))
                 .clickable(onClick = onImport)
-                .padding(horizontal = TEXT_ACTION_H_PADDING, vertical = TEXT_ACTION_V_PADDING)
+                .padding(horizontal = SESSION_BUTTON_H_PADDING, vertical = TEXT_ACTION_V_PADDING)
         ) {
             Text(
                 text = "Import",
@@ -897,7 +884,9 @@ private fun SessionRow(
 private enum class SessionButtonStyle {
     Primary,
     Tonal,
-    Warning
+    Warning,
+    // No fill: for an action that should stay out of the way
+    Subtle
 }
 
 /** What the Save button is currently telling the user. */
@@ -923,6 +912,7 @@ private fun SessionActionButton(
         !enabled -> StudioSurfaceElevated.copy(alpha = DISABLED_BG_ALPHA)
         style == SessionButtonStyle.Primary -> SproutGreen
         style == SessionButtonStyle.Warning -> WarmSunbeam.copy(alpha = SESSION_BUTTON_TINT_ALPHA)
+        style == SessionButtonStyle.Subtle -> Color.Transparent
         else -> StudioSurfaceElevated
     }
 
@@ -930,6 +920,7 @@ private fun SessionActionButton(
         !enabled -> TextMuted
         style == SessionButtonStyle.Primary -> StudioBackground
         style == SessionButtonStyle.Warning -> WarmSunbeam
+        style == SessionButtonStyle.Subtle -> TextSecondary
         else -> TextPrimary
     }
 
@@ -937,9 +928,15 @@ private fun SessionActionButton(
         modifier = modifier
             .height(SESSION_BUTTON_HEIGHT)
             .clip(CONTROL_SHAPE)
-            // Opaque under the tint, so the current session card's leaves don't show through, and
-            // lighter than the tinted card, so the button stands out from it
-            .background(StudioSurfaceElevated)
+            // Opaque under the tint, so the card behind does not show through, and lighter than
+            // the tinted card, so the button stands out from it
+            .background(
+                if (style == SessionButtonStyle.Subtle) {
+                    Color.Transparent
+                } else {
+                    StudioSurfaceElevated
+                }
+            )
             .background(backgroundColor)
             .clickable(enabled = enabled && interactive, onClick = onClick)
             .padding(horizontal = SESSION_BUTTON_H_PADDING),

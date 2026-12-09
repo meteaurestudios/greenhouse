@@ -59,7 +59,7 @@ private val KEYBOARD_PANEL_PADDING = 10.dp
 // The keys sit lower: close to the bottom edge of the band
 // Room under the keys on top of the navigation bar: the home gesture starts at the screen's bottom edge, and
 // a key pressed or a glissando ending there would trigger it
-private val KEYBOARD_TOGGLE_PADDING = 10.dp
+private val KEYBOARD_TOGGLE_PADDING = 8.dp
 private val KEYBOARD_TOGGLE_SPACING = 2.dp
 private val KEYBOARD_TOGGLE_ARROW_SIZE = 16.dp
 private val KEYBOARD_TOGGLE_ICON_SIZE = 26.dp
@@ -87,6 +87,8 @@ private val SEQUENCER_TRAY_SHAPE = RoundedCornerShape(
 )
 // Room for the widest octave name ("C-1"), so the steps do not move
 private val OCTAVE_LABEL_WIDTH = 22.dp
+// Narrower steps than the default, to fit the header on a 360 dp screen
+private val OCTAVE_STEP_WIDTH = 28.dp
 private val SEQUENCER_TAB_RECORD_DOT_SIZE = 7.dp
 private val SEQUENCER_TAB_SAVED_DOT_SIZE = 5.dp
 private const val NOTES_PER_OCTAVE = 12
@@ -157,81 +159,90 @@ fun MidiKeyboardSection(
                     isSequencerVisible = !isSequencerVisible
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                val hasMidiDeviceAttached = viewModel.midi.availableDevices.isNotEmpty() || viewModel.midi.isDeviceConnected
-                val isMidiInUse = viewModel.midi.isDeviceConnected && viewModel.midi.activeDevice != null
-
-                // MIDI controller button, while a hardware controller is connected to the device
-                if (hasMidiDeviceAttached) {
-                    Box(
-                        modifier = Modifier
-                            .size(CONTROL_HEIGHT)
-                            .controlSurface(isActive = isMidiInUse)
-                            .clickable { showMidiMenuDialog = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        MidiDin5Icon(
-                            tint = controlContentColor(isActive = isMidiInUse),
-                            modifier = Modifier.size(CONTROL_ICON_SIZE)
-                        )
-                    }
-                }
-
-                KeyboardToggleButton(label = "Hold", isOn = isHoldEnabled) {
-                    viewModel.keyboard.toggleHold()
-                }
-
-                // Octave stepper (- / lowest octave / +): the keys label their octaves, the lowest is enough here
-                StepperControl(
-                    label = startNoteName,
-                    canDecrement = octave > MIN_OCTAVE,
-                    canIncrement = octave < MAX_OCTAVE,
-                    decrementDescription = "Octave Down",
-                    incrementDescription = "Octave Up",
-                    onDecrement = { viewModel.keyboard.octave = octave - 1 },
-                    onIncrement = { viewModel.keyboard.octave = octave + 1 },
-                    labelWidth = OCTAVE_LABEL_WIDTH
-                )
-
-                // The keyboard itself with an arrow: it says what it hides or shows, and which way.
-                // The icon is dimmed while the keyboard is folded
+                // The other controls, pushed to the end. One group, so the gap to the sequencer tab is
+                // paid once (a spacer between two gaps would take twice that from a narrow screen)
                 Row(
                     modifier = Modifier
-                        .height(CONTROL_HEIGHT)
-                        .controlSurface()
-                        .clickable { isKeyboardFolded = !isKeyboardFolded }
-                        .padding(horizontal = KEYBOARD_TOGGLE_PADDING),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(KEYBOARD_TOGGLE_SPACING, Alignment.CenterHorizontally)
+                        .weight(1f)
+                        .padding(start = CONTROL_SPACING),
+                    horizontalArrangement = Arrangement.spacedBy(CONTROL_SPACING, Alignment.End),
+                    verticalAlignment = Alignment.Bottom
                 ) {
-                    PianoKeysIcon(
-                        modifier = Modifier
-                            .size(KEYBOARD_TOGGLE_ICON_SIZE)
-                            .alpha(
-                                if (isKeyboardFolded) {
-                                    KEYBOARD_TOGGLE_FOLDED_ALPHA
-                                } else {
-                                    1f
-                                }
+                    val hasMidiDeviceAttached = viewModel.midi.availableDevices.isNotEmpty() || viewModel.midi.isDeviceConnected
+                    val isMidiInUse = viewModel.midi.isDeviceConnected && viewModel.midi.activeDevice != null
+
+                    // MIDI controller button, while a hardware controller is connected to the device
+                    if (hasMidiDeviceAttached) {
+                        Box(
+                            modifier = Modifier
+                                .size(CONTROL_HEIGHT)
+                                .controlSurface(isActive = isMidiInUse)
+                                .clickable { showMidiMenuDialog = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MidiDin5Icon(
+                                tint = controlContentColor(isActive = isMidiInUse),
+                                modifier = Modifier.size(CONTROL_ICON_SIZE)
                             )
+                        }
+                    }
+
+                    KeyboardToggleButton(label = "Hold", isOn = isHoldEnabled) {
+                        viewModel.keyboard.toggleHold()
+                    }
+
+                    // Octave stepper (- / lowest octave / +): the keys label their octaves, the lowest is enough here
+                    StepperControl(
+                        label = startNoteName,
+                        canDecrement = octave > MIN_OCTAVE,
+                        canIncrement = octave < MAX_OCTAVE,
+                        decrementDescription = "Octave Down",
+                        incrementDescription = "Octave Up",
+                        onDecrement = { viewModel.keyboard.octave = octave - 1 },
+                        onIncrement = { viewModel.keyboard.octave = octave + 1 },
+                        labelWidth = OCTAVE_LABEL_WIDTH,
+                    stepWidth = OCTAVE_STEP_WIDTH
                     )
 
-                    Icon(
-                        imageVector = if (isKeyboardFolded) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                        contentDescription = if (isKeyboardFolded) {
-                            "Show Keyboard"
-                        } else {
-                            "Hide Keyboard"
-                        },
-                        tint = TextSecondary,
-                        modifier = Modifier.size(KEYBOARD_TOGGLE_ARROW_SIZE)
-                    )
-                }
+                    // The keyboard itself with an arrow: it says what it hides or shows, and which way.
+                    // The icon is dimmed while the keyboard is folded
+                    Row(
+                        modifier = Modifier
+                            .height(CONTROL_HEIGHT)
+                            .controlSurface()
+                            .clickable { isKeyboardFolded = !isKeyboardFolded }
+                            .padding(horizontal = KEYBOARD_TOGGLE_PADDING),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(KEYBOARD_TOGGLE_SPACING, Alignment.CenterHorizontally)
+                    ) {
+                        PianoKeysIcon(
+                            modifier = Modifier
+                                .size(KEYBOARD_TOGGLE_ICON_SIZE)
+                                .alpha(
+                                    if (isKeyboardFolded) {
+                                        KEYBOARD_TOGGLE_FOLDED_ALPHA
+                                    } else {
+                                        1f
+                                    }
+                                )
+                        )
+
+                        Icon(
+                            imageVector = if (isKeyboardFolded) {
+                                Icons.Default.KeyboardArrowUp
+                            } else {
+                                Icons.Default.KeyboardArrowDown
+                            },
+                            contentDescription = if (isKeyboardFolded) {
+                                "Show Keyboard"
+                            } else {
+                                "Hide Keyboard"
+                            },
+                            tint = TextSecondary,
+                            modifier = Modifier.size(KEYBOARD_TOGGLE_ARROW_SIZE)
+                        )
+                    }
+                    }
             }
         }
 
@@ -335,10 +346,23 @@ private fun SequenceToggleButton(
                         .background(BerryRose)
                 )
             } else {
-                PianoRollIcon(
-                    tint = contentColor,
-                    modifier = Modifier.size(CONTROL_ICON_SIZE)
-                )
+                // The saved-notes dot sits on the icon's corner: it takes no room from a narrow screen
+                Box {
+                    PianoRollIcon(
+                        tint = contentColor,
+                        modifier = Modifier.size(CONTROL_ICON_SIZE)
+                    )
+
+                    if (sequencer.hasEvents && !isOn) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(SEQUENCER_TAB_SAVED_DOT_SIZE)
+                                .clip(CircleShape)
+                                .background(SproutGreen)
+                        )
+                    }
+                }
             }
 
             Text(
@@ -353,15 +377,6 @@ private fun SequenceToggleButton(
                 maxLines = 1,
                 softWrap = false
             )
-
-            if (sequencer.hasEvents && !isOn) {
-                Box(
-                    modifier = Modifier
-                        .size(SEQUENCER_TAB_SAVED_DOT_SIZE)
-                        .clip(CircleShape)
-                        .background(SproutGreen)
-                )
-            }
         }
     }
 }
