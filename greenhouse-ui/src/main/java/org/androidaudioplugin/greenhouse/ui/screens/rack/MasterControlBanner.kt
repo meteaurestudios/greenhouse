@@ -1,5 +1,6 @@
 package org.androidaudioplugin.greenhouse.ui.screens.rack
 
+import org.androidaudioplugin.greenhouse.ui.components.HideNavigationBarInWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -410,6 +411,8 @@ fun MidiDeviceSelectionDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        HideNavigationBarInWindow()
+
         Card(
             modifier = Modifier
                 .fillMaxWidth(0.92f)

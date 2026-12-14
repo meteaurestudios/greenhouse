@@ -94,7 +94,7 @@ cmake -S greenhouse-engine/src/test/cpp -B build/engine-test && cmake --build bu
 2. **Touch Targets & Sizing**:
    - Standard Material 3 `IconButton` enforces a minimum 48dp interactive component size layout. When precise custom dimensions are needed without forced padding, use `Box(modifier = Modifier.size(...).clip(CircleShape).clickable { ... })`.
 3. **Window Insets**:
-   - Account for system navigation bar insets using `WindowInsets.navigationBars` or `WindowInsets.systemBars`.
+   - The app is edge to edge. The rack's bands run under the status bar (the header band is drawn behind it, with `WindowInsets.statusBars` as its top padding); the navigation bar is hidden, so nothing reserves room for it on the rack screen, except that the keyboard band keeps clear of the gesture line that stays at the bottom edge (`gestureLineInset()`). Other screens use `WindowInsets.systemBars`.
 4. **Panels & Controls**:
    - Use the shared style in `greenhouse-ui/.../ui/components/ControlSurface.kt`: `Modifier.panelSurface()` for a rack panel (bordered card), `Modifier.controlSurface()` / `ControlButton` for the controls inside it (`CONTROL_HEIGHT`, `CONTROL_SHAPE`).
    - Controls inside a panel sit one tone above it (`StudioSurfaceElevated`, or the `background` given to `controlSurface()`) with a hairline border. While on (`isActive`) they take a tint of their accent and an accent border ring. No gradients or bevels.

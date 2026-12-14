@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import org.androidaudioplugin.greenhouse.device.aap.AapSlotDevice
 import org.androidaudioplugin.greenhouse.ui.HostViewModel
 import org.androidaudioplugin.greenhouse.ui.StudioRackViewMode
+import org.androidaudioplugin.greenhouse.ui.components.gestureLineInset
 import org.androidaudioplugin.greenhouse.ui.components.panelSurface
 import org.androidaudioplugin.greenhouse.ui.screens.rack.*
 import org.androidaudioplugin.greenhouse.ui.theme.StudioBackground
@@ -35,7 +36,8 @@ fun StudioRackScreen(
     val density = LocalDensity.current
     // The system bars' heights: the bands next to them run under them, so the bars take their colour
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // None: the navigation bar is hidden (a dialog opening over the rack makes the system report it as shown)
+    val bottomInset = 0.dp
     val currentSlotIndex = viewModel.rack.activeSlotIndex
     val activeSlot = viewModel.rack.slots[currentSlotIndex]
     val activeDevice = activeSlot.device
@@ -138,7 +140,13 @@ fun StudioRackScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(top = topInset + RACK_OUTER_PADDING, start = RACK_OUTER_PADDING, end = RACK_OUTER_PADDING)
+                    .padding(
+                        top = topInset + RACK_OUTER_PADDING,
+                        start = RACK_OUTER_PADDING,
+                        end = RACK_OUTER_PADDING,
+                        // Clear of the gesture line, which stays under the hidden navigation bar
+                        bottom = maxOf(RACK_OUTER_PADDING, gestureLineInset())
+                    )
                     .panelSurface()
                     .padding(FOLDED_PANEL_PADDING),
                 content = slotContent

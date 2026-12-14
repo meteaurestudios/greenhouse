@@ -1,5 +1,8 @@
 package org.androidaudioplugin.greenhouse.ui.screens.rack
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.PopupProperties
+import org.androidaudioplugin.greenhouse.ui.components.HideNavigationBarInWindow
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -172,6 +175,8 @@ fun RackSessionDialog(
         // Read inside Dialog: the dialog is a separate window with its own focus owner,
         // so the focus manager from the calling screen cannot clear focus in here.
         val focusManager = LocalFocusManager.current
+
+        HideNavigationBarInWindow()
 
         LaunchedEffect(Unit) {
             focusManager.clearFocus()
@@ -993,10 +998,14 @@ private fun SessionMenu(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    // The menu is not focusable (a focused popup brings the navigation bar back), so Back does not reach it
+    BackHandler(enabled = expanded, onBack = onDismiss)
+
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         shape = CONTROL_SHAPE,
+        properties = PopupProperties(focusable = false),
         containerColor = StudioSurfaceElevated
     ) {
         content()

@@ -1,5 +1,7 @@
 package org.androidaudioplugin.greenhouse.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -210,10 +212,16 @@ fun EnumParameterSelector(
                     .size(DROPDOWN_ICON_SIZE)
             )
 
+            // The menu is not focusable (see below), so Back does not reach it: close it here
+            BackHandler(enabled = isMenuExpanded) {
+                isMenuExpanded = false
+            }
+
             DropdownMenu(
                 expanded = isMenuExpanded,
                 onDismissRequest = { isMenuExpanded = false },
                 shape = CONTROL_SHAPE,
+                properties = PopupProperties(focusable = false),
                 containerColor = StudioSurfaceElevated
             ) {
                 options.forEachIndexed { index, option ->

@@ -26,6 +26,7 @@ import org.androidaudioplugin.greenhouse.ui.screens.PluginBrowserScreen
 import org.androidaudioplugin.greenhouse.ui.screens.StudioRackScreen
 import org.androidaudioplugin.greenhouse.ui.screens.rack.BannerSnackbarHost
 import org.androidaudioplugin.greenhouse.ui.theme.*
+import org.androidaudioplugin.greenhouse.ui.components.gestureLineInset
 
 private const val ROUTE_RACK = "rack"
 private const val ROUTE_BROWSER = "browser"
@@ -122,7 +123,7 @@ fun MainHostApp(
                 }
 
                 composable(ROUTE_SETTINGS) {
-                    Box(modifier = Modifier.padding(paddingValues)) {
+                    Box(modifier = Modifier.padding(paddingValues).padding(bottom = gestureLineInset())) {
                         EngineSettingsScreen(
                             viewModel = viewModel,
                             onNavigateBack = { navController.safePopBackToRack() }

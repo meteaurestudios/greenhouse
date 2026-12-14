@@ -40,6 +40,7 @@ import org.androidaudioplugin.greenhouse.device.DeviceInfo
 import org.androidaudioplugin.greenhouse.ui.HostViewModel
 import org.androidaudioplugin.greenhouse.ui.host.PluginBrowserController
 import org.androidaudioplugin.greenhouse.ui.components.ControlButton
+import org.androidaudioplugin.greenhouse.ui.components.gestureLineInset
 import org.androidaudioplugin.greenhouse.ui.theme.*
 import androidx.activity.compose.BackHandler
 import java.util.Locale
@@ -59,8 +60,9 @@ fun PluginBrowserScreen(
     }
 
     // Edge to edge: the list scrolls under the navigation bar, its content inset above it
-    val navigationBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomClearance = GET_PLUGINS_CLEARANCE + navigationBarPadding
+    // The gesture line stays at the bottom edge where the bar is hidden
+    val bottomInset = maxOf(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), gestureLineInset())
+    val bottomClearance = GET_PLUGINS_CLEARANCE + bottomInset
 
     Column(
         modifier = Modifier
@@ -177,7 +179,7 @@ fun PluginBrowserScreen(
                     slotType = targetSlot.slotType,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = navigationBarPadding)
+                        .padding(bottom = bottomInset)
                 )
             } else if (viewModel.browser.filteredDevices.isEmpty()) {
                 Box(
@@ -228,7 +230,7 @@ fun PluginBrowserScreen(
                 GetPluginsLink(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = navigationBarPadding + GET_PLUGINS_BOTTOM_MARGIN)
+                        .padding(bottom = bottomInset + GET_PLUGINS_BOTTOM_MARGIN)
                 )
             }
         }

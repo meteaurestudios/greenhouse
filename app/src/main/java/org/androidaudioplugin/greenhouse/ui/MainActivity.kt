@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
+import org.androidaudioplugin.greenhouse.ui.components.hideNavigationBar
 import org.androidaudioplugin.greenhouse.ui.theme.*
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +39,15 @@ class MainActivity : ComponentActivity() {
                     MainHostApp(viewModel = viewModel)
                 }
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+
+        // Also when the system shows the bar again, e.g. after a dialog
+        if (hasFocus) {
+            window.hideNavigationBar()
         }
     }
 

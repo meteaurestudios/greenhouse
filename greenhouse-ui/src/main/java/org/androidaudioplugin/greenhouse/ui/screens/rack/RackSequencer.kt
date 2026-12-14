@@ -1,5 +1,8 @@
 package org.androidaudioplugin.greenhouse.ui.screens.rack
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.window.PopupProperties
+import org.androidaudioplugin.greenhouse.ui.components.HideNavigationBarInWindow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -981,6 +984,8 @@ private fun SequencerSettingsSheet(
         // Read here: the sheet is its own window, with its own focus, which the tempo field's belongs to
         val focusManager = LocalFocusManager.current
 
+        HideNavigationBarInWindow()
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1478,9 +1483,15 @@ private fun <T> SettingsDropdown(
             )
         }
 
+        BackHandler(enabled = isExpanded) {
+            isExpanded = false
+        }
+
         DropdownMenu(
             expanded = isExpanded,
             onDismissRequest = { isExpanded = false },
+            // Not focusable: a focused popup window makes the system show the navigation bar again
+            properties = PopupProperties(focusable = false),
             containerColor = StudioSurfaceElevated
         ) {
             for (option in options) {
