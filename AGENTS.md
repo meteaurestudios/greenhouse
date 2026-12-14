@@ -45,7 +45,7 @@ The project is split into library modules so that downstream apps can build on t
   - **`greenhouse/ui/screens/PluginBrowserScreen.kt`**: Plugin catalog browser with category filters and search.
   - **`greenhouse/ui/screens/EngineSettingsScreen.kt`**: Audio hardware specs and diagnostic monitor.
   - **`greenhouse/ui/theme/`**, **`greenhouse/ui/components/`**: Theme and reusable controls.
-- **`app/`** (`:app`): Thin application shell (`org.androidaudioplugin.greenhouse`): `MainActivity`, launcher icons, app name, signing, and release config. Keep app logic out of this module.
+- **`app/`** (`:app`): Thin application shell (`org.androidaudioplugin.greenhouse`): `MainActivity`, launcher icons, app name, signing, and release config. The activity is locked to portrait and keeps the navigation bar hidden (`hideNavigationBar()`; dialogs, sheets and menus follow through `HideNavigationBarInWindow()` or non-focusable popups). Keep app logic out of this module.
 - **`external/aap-core/`**: Submodule containing core AAP runtime (`:androidaudioplugin`) and Compose UI interop (`:androidaudioplugin-ui-compose`).
 
 > **CRITICAL RULE: Submodule Immutability**  
