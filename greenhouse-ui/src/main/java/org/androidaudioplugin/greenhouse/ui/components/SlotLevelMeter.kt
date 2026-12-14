@@ -18,13 +18,17 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import org.androidaudioplugin.greenhouse.ui.theme.*
+import kotlinx.coroutines.flow.first
 import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.max
@@ -52,6 +56,10 @@ const val VERTICAL_STOP_WARNING_TOP = 0.10f
 const val VERTICAL_STOP_WARNING_BOTTOM = 0.25f
 const val VERTICAL_STOP_NORMAL_TOP = 0.30f
 const val VERTICAL_STOP_NORMAL_BOTTOM = 1.00f
+// The low end of the normal colour is a little faded
+private const val METER_NORMAL_FADED_ALPHA = 0.85f
+private val STEREO_BAR_HEIGHT = 3.dp
+private val STEREO_BAR_SPACING = 2.dp
 
 // Floating Peak-Hold Needle Constants
 const val PEAK_HOLD_DURATION_MS = 2000L
@@ -166,6 +174,77 @@ fun SlotStereoLevelMeter(
     }
 }
 
+/**
+ * The level of a meter's peak-hold needle: it follows the peaks up at once, stays there for
+ * [PEAK_HOLD_DURATION_MS], then falls back smoothly. It is zero while the meter is not [isActive].
+ * Read the state where it is drawn, so only the drawing is redone on each frame.
+ */
+@Composable
+fun rememberPeakHold(normalizedLevel: Float, isActive: Boolean): State<Float> {
+    val peak = remember { mutableFloatStateOf(0.0f) }
+    val currentLevel by rememberUpdatedState(normalizedLevel)
+
+    // Keyed on [isActive] alone: the peak is not read while composing, so the caller does not recompose with it
+    LaunchedEffect(isActive) {
+        peak.floatValue = 0.0f
+
+        if (!isActive) {
+            return@LaunchedEffect
+        }
+
+        while (true) {
+            // Asleep until a signal comes, then a frame loop until the peak has fallen back to silence
+            snapshotFlow { currentLevel > 0.0f }.first { it }
+            followPeak(peak) { currentLevel }
+            peak.floatValue = 0.0f
+        }
+    }
+
+    return peak
+}
+
+/** Runs the peak-hold on each frame until the peak and the level are both silent. */
+private suspend fun followPeak(peak: MutableFloatState, levelProvider: () -> Float) {
+    var holdUntilMs = System.currentTimeMillis() + PEAK_HOLD_DURATION_MS
+    var lastFrameTimeMs = System.currentTimeMillis()
+
+    while (peak.floatValue > 0.0f || levelProvider() > 0.0f) {
+        withFrameNanos { _ ->
+            val nowMs = System.currentTimeMillis()
+            val frameDeltaMs = (nowMs - lastFrameTimeMs).coerceIn(0L, MAX_FRAME_DELTA_MS)
+            val dtSec = frameDeltaMs.toFloat() / MILLIS_PER_SECOND
+            lastFrameTimeMs = nowMs
+            val target = levelProvider()
+            var level = peak.floatValue
+
+            if (target >= level) {
+                level = target
+                holdUntilMs = nowMs + PEAK_HOLD_DURATION_MS
+            } else if (nowMs > holdUntilMs) {
+                val alpha = 1.0f - exp(-dtSec / PEAK_DECAY_TIME_CONSTANT_SEC)
+                val expDecay = (level - target) * alpha
+                val linearDecay = dtSec * PEAK_MIN_DECAY_PER_SECOND
+                level = max(target, level - max(expDecay, linearDecay))
+            }
+
+            if (level <= SILENCE_PEAK_THRESHOLD && target <= SILENCE_PEAK_THRESHOLD) {
+                level = 0.0f
+            }
+
+            peak.floatValue = level
+        }
+    }
+}
+
+/** The colour of a peak needle at this level: green, then amber and red towards the top of the scale. */
+fun peakNeedleColor(peakLevel: Float): Color {
+    return when {
+        peakLevel >= PEAK_NEEDLE_CLIP_THRESHOLD -> MeterClipColor
+        peakLevel >= PEAK_NEEDLE_WARNING_THRESHOLD -> MeterWarningColor
+        else -> SproutGreenBright
+    }
+}
+
 @Composable
 private fun ChannelMeterBar(
     normalizedLevel: Float,
@@ -175,19 +254,18 @@ private fun ChannelMeterBar(
     /** Fills from the left instead of from the bottom. */
     isHorizontal: Boolean = false
 ) {
-    var peakLevel by remember { mutableFloatStateOf(0.0f) }
     var displayedLevel by remember { mutableFloatStateOf(0.0f) }
+    val peakLevel by rememberPeakHold(normalizedLevel, isActive)
     val currentLevel by rememberUpdatedState(normalizedLevel)
     val activeState by rememberUpdatedState(isActive)
 
-    val shouldAnimate = activeState && (currentLevel > 0.0f || peakLevel > 0.0f || displayedLevel > 0.0f)
+    val shouldAnimate = activeState && (currentLevel > 0.0f || displayedLevel > 0.0f)
 
     LaunchedEffect(shouldAnimate) {
         if (shouldAnimate) {
-            var holdUntilMs = System.currentTimeMillis() + PEAK_HOLD_DURATION_MS
             var lastFrameTimeMs = System.currentTimeMillis()
 
-            while (activeState && (peakLevel > 0.0f || displayedLevel > 0.0f || currentLevel > 0.0f)) {
+            while (activeState && (displayedLevel > 0.0f || currentLevel > 0.0f)) {
                 withFrameNanos { _ ->
                     val nowMs = System.currentTimeMillis()
                     val frameDeltaMs = (nowMs - lastFrameTimeMs).coerceIn(0L, MAX_FRAME_DELTA_MS)
@@ -195,44 +273,22 @@ private fun ChannelMeterBar(
                     lastFrameTimeMs = nowMs
                     val target = currentLevel
 
-                    if (!activeState) {
-                        displayedLevel = 0.0f
-                        peakLevel = 0.0f
+                    // Smooth follower for the main bar (instant attack, fluid 60/120Hz decay)
+                    if (target >= displayedLevel) {
+                        displayedLevel = target
                     } else {
-                        // Smooth follower for the main bar (instant attack, fluid 60/120Hz decay)
-                        if (target >= displayedLevel) {
-                            displayedLevel = target
-                        } else {
-                            val barAlpha = 1.0f - exp(-dtSec / MAIN_BAR_DECAY_TIME_CONSTANT_SEC)
-                            val barDelta = max((displayedLevel - target) * barAlpha, dtSec * MAIN_BAR_MIN_DECAY_PER_SEC)
-                            displayedLevel = max(target, displayedLevel - barDelta)
-                        }
-
-                        // Peak-hold needle with 2.0s hold and smooth release
-                        if (target >= peakLevel) {
-                            peakLevel = target
-                            holdUntilMs = nowMs + PEAK_HOLD_DURATION_MS
-                        } else if (nowMs > holdUntilMs && peakLevel > target) {
-                            val alpha = 1.0f - exp(-dtSec / PEAK_DECAY_TIME_CONSTANT_SEC)
-                            val expDecay = (peakLevel - target) * alpha
-                            val linearDecay = dtSec * PEAK_MIN_DECAY_PER_SECOND
-                            val decayDelta = max(expDecay, linearDecay)
-                            peakLevel = max(target, peakLevel - decayDelta)
-                        }
+                        val barAlpha = 1.0f - exp(-dtSec / MAIN_BAR_DECAY_TIME_CONSTANT_SEC)
+                        val barDelta = max((displayedLevel - target) * barAlpha, dtSec * MAIN_BAR_MIN_DECAY_PER_SEC)
+                        displayedLevel = max(target, displayedLevel - barDelta)
                     }
 
                     if (displayedLevel <= SILENCE_PEAK_THRESHOLD && target <= SILENCE_PEAK_THRESHOLD) {
                         displayedLevel = 0.0f
                     }
-
-                    if (peakLevel <= SILENCE_PEAK_THRESHOLD && target <= SILENCE_PEAK_THRESHOLD) {
-                        peakLevel = 0.0f
-                    }
                 }
             }
         } else {
             displayedLevel = 0.0f
-            peakLevel = 0.0f
         }
     }
 
@@ -263,7 +319,7 @@ private fun ChannelMeterBar(
                 VERTICAL_STOP_WARNING_TOP to MeterWarningColor,
                 VERTICAL_STOP_WARNING_BOTTOM to MeterWarningColor,
                 VERTICAL_STOP_NORMAL_TOP to MeterNormalColor,
-                VERTICAL_STOP_NORMAL_BOTTOM to MeterNormalColor.copy(alpha = 0.85f),
+                VERTICAL_STOP_NORMAL_BOTTOM to MeterNormalColor.copy(alpha = METER_NORMAL_FADED_ALPHA),
                 startY = 0f,
                 endY = totalHeight
             )
@@ -283,11 +339,7 @@ private fun ChannelMeterBar(
             val needleTop = (needleY - (needleHeightPx * NEEDLE_CENTER_OFFSET_MULTIPLIER))
                 .coerceIn(0.0f, totalHeight - needleHeightPx)
 
-            val needleColor = when {
-                peakLevel >= PEAK_NEEDLE_CLIP_THRESHOLD -> MeterClipColor
-                peakLevel >= PEAK_NEEDLE_WARNING_THRESHOLD -> MeterWarningColor
-                else -> SproutGreenBright
-            }
+            val needleColor = peakNeedleColor(peakLevel)
 
             drawRoundRect(
                 color = needleColor,
@@ -326,7 +378,7 @@ private fun DrawScope.drawHorizontalMeter(displayedLevel: Float, peakLevel: Floa
 
     if (fillWidth > 0f) {
         val gradientBrush = Brush.horizontalGradient(
-            0.0f to MeterNormalColor.copy(alpha = 0.85f),
+            0.0f to MeterNormalColor.copy(alpha = METER_NORMAL_FADED_ALPHA),
             (1.0f - VERTICAL_STOP_NORMAL_TOP) to MeterNormalColor,
             (1.0f - VERTICAL_STOP_WARNING_BOTTOM) to MeterWarningColor,
             (1.0f - VERTICAL_STOP_WARNING_TOP) to MeterWarningColor,
@@ -349,11 +401,7 @@ private fun DrawScope.drawHorizontalMeter(displayedLevel: Float, peakLevel: Floa
             .coerceIn(0.0f, totalWidth - needleWidthPx)
 
         drawRoundRect(
-            color = when {
-                peakLevel >= PEAK_NEEDLE_CLIP_THRESHOLD -> MeterClipColor
-                peakLevel >= PEAK_NEEDLE_WARNING_THRESHOLD -> MeterWarningColor
-                else -> SproutGreenBright
-            },
+            color = peakNeedleColor(peakLevel),
             topLeft = Offset(needleX, 0.0f),
             size = Size(needleWidthPx, barHeight),
             cornerRadius = CornerRadius(NEEDLE_CORNER_RADIUS_PX, NEEDLE_CORNER_RADIUS_PX)
@@ -381,8 +429,8 @@ fun SlotStereoLevelBar(
     isBypassed: Boolean,
     isProcessing: Boolean,
     modifier: Modifier = Modifier,
-    barHeight: Dp = 3.dp,
-    barSpacing: Dp = 2.dp
+    barHeight: Dp = STEREO_BAR_HEIGHT,
+    barSpacing: Dp = STEREO_BAR_SPACING
 ) {
     val isMeterActive = isProcessing && !isBypassed
 
