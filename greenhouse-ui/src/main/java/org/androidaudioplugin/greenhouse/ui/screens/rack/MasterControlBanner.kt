@@ -84,8 +84,8 @@ private const val DSP_WIDEST_VALUE = "100%"
 
 private val BANNER_LOGO_SIZE = 28.dp
 private val BANNER_LOGO_ICON_SIZE = 16.dp
-private val BANNER_SETTINGS_BUTTON_SIZE = 28.dp
-private val BANNER_SETTINGS_ICON_SIZE = 15.dp
+private val BANNER_SETTINGS_BUTTON_SIZE = 30.dp
+private val BANNER_SETTINGS_ICON_SIZE = 16.dp
 private val BANNER_BUTTON_BORDER_WIDTH = 1.dp
 internal val BANNER_CORNER_RADIUS = 20.dp
 private val BANNER_SPACING = 10.dp

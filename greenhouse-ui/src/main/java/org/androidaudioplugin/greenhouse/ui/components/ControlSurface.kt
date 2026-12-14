@@ -53,10 +53,10 @@ import org.androidaudioplugin.greenhouse.ui.theme.TextSecondary
 val PANEL_CORNER_RADIUS = 20.dp
 val PANEL_BORDER_WIDTH = 1.dp
 val PANEL_SHAPE = RoundedCornerShape(PANEL_CORNER_RADIUS)
-val CONTROL_HEIGHT = 34.dp
+val CONTROL_HEIGHT = 36.dp
 val CONTROL_CORNER_RADIUS = 10.dp
 val CONTROL_SHAPE = RoundedCornerShape(CONTROL_CORNER_RADIUS)
-val CONTROL_ICON_SIZE = 16.dp
+val CONTROL_ICON_SIZE = 17.dp
 val CONTROL_LABEL_FONT_SIZE = 12.sp
 val CONTROL_HORIZONTAL_PADDING = 12.dp
 val CONTROL_CONTENT_SPACING = 6.dp

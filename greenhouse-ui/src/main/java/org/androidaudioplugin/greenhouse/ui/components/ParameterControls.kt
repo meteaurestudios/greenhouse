@@ -7,7 +7,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,13 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.androidaudioplugin.ParameterInformation
 import org.androidaudioplugin.greenhouse.ui.theme.tabularTextStyle
-import org.androidaudioplugin.greenhouse.ui.theme.BerryRose
-import org.androidaudioplugin.greenhouse.ui.theme.StudioBackground
 import org.androidaudioplugin.greenhouse.ui.theme.StudioPanelBorder
 import org.androidaudioplugin.greenhouse.ui.theme.StudioSurfaceElevated
 import org.androidaudioplugin.greenhouse.ui.theme.StudioSurfaceVariant
@@ -53,7 +49,6 @@ import org.androidaudioplugin.greenhouse.ui.theme.TextMuted
 import org.androidaudioplugin.greenhouse.ui.theme.TextPrimary
 import org.androidaudioplugin.greenhouse.ui.theme.TextSecondary
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val EPSILON = 0.0001
 private const val BOOLEAN_OFF_VALUE = 0.0

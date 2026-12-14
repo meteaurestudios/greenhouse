@@ -36,8 +36,6 @@ fun StudioRackScreen(
     val density = LocalDensity.current
     // The system bars' heights: the bands next to them run under them, so the bars take their colour
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    // None: the navigation bar is hidden (a dialog opening over the rack makes the system report it as shown)
-    val bottomInset = 0.dp
     val currentSlotIndex = viewModel.rack.activeSlotIndex
     val activeSlot = viewModel.rack.slots[currentSlotIndex]
     val activeDevice = activeSlot.device
@@ -198,7 +196,7 @@ fun StudioRackScreen(
 
         // On-screen Live Interactive MIDI Keyboard (Routes to Slot 0: Instrument), a band across the
         // full width like the header and the body
-        MidiKeyboardSection(viewModel = viewModel, bottomInset = bottomInset)
+        MidiKeyboardSection(viewModel = viewModel)
     }
 
     if (showSessionDialog) {
