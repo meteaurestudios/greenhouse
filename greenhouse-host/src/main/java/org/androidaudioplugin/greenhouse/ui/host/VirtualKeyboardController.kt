@@ -25,13 +25,23 @@ class VirtualKeyboardController(private val engine: RackEngine) {
 
     var octave by mutableIntStateOf(DEFAULT_OCTAVE)
 
+    /** Notes latch while hold is on: set by the hold button, and by the sustain pedal of a hardware controller. */
     var isHoldActive by mutableStateOf(false)
         private set
 
     fun toggleHold() {
-        isHoldActive = !isHoldActive
+        setHold(!isHoldActive)
+    }
 
-        if (!isHoldActive) {
+    /** The sustain pedal went down or up: it sets hold, whatever the button did before. */
+    fun setSustainPedal(isDown: Boolean) {
+        setHold(isDown)
+    }
+
+    private fun setHold(isOn: Boolean) {
+        isHoldActive = isOn
+
+        if (!isOn) {
             releaseAllNotes()
         }
     }
@@ -67,6 +77,18 @@ class VirtualKeyboardController(private val engine: RackEngine) {
 
         noteOnStates[note] = KEY_UP
         engine.sendNoteOff(note)
+    }
+
+    /** Whether hold is latching this note: its key is down and only a new press releases it. */
+    fun isLatched(note: Int): Boolean {
+        return isHoldActive && isValidNote(note) && isDown(note)
+    }
+
+    /** Unlights a latched key that a hardware press released; does not send anything. */
+    fun releaseLatchedExternal(note: Int) {
+        if (isValidNote(note)) {
+            noteOnStates[note] = KEY_UP
+        }
     }
 
     /** Lights a key for a note that arrived from hardware MIDI; does not send anything. */

@@ -28,6 +28,11 @@ class MidiDeviceController(
         const val EVENT_TEXT_THROTTLE_MS = 50L
         const val TARGET_SLOT_INDEX = RackController.INSTRUMENT_SLOT_INDEX
         const val ALL_NOTES = -1
+        /** MIDI controller 64, the sustain pedal. */
+        const val SUSTAIN_CONTROLLER = 64
+        /** The pedal is down from this value of 127 up. */
+        const val SUSTAIN_DOWN_MIN_VALUE = 64
+        const val SUSTAIN_DOWN_THRESHOLD = SUSTAIN_DOWN_MIN_VALUE / MIDI_7BIT_MAX
     }
 
     var availableDevices by mutableStateOf<List<MidiDeviceInfo>>(emptyList())
@@ -49,7 +54,25 @@ class MidiDeviceController(
         /** Throttles the event read-out for continuous controllers; touched only on the MIDI thread. */
         private var lastEventTextTimestamp = 0L
 
+        /** The pedal's last state: set on the MIDI thread, reset when the controller goes away. */
+        @Volatile
+        private var isPedalDown = false
+
+        /** A pedal that was down when its controller went away is not going to come back up. */
+        private fun releasePedalOfLostController() {
+            if (isPedalDown) {
+                isPedalDown = false
+                onMain {
+                    keyboard.setSustainPedal(false)
+                }
+            }
+        }
+
         override fun onMidiDevicesChanged(devices: List<MidiDeviceInfo>, activeDevice: MidiDeviceInfo?) {
+            if (activeDevice == null) {
+                releasePedalOfLostController()
+            }
+
             onMain {
                 availableDevices = devices
                 this@MidiDeviceController.activeDevice = activeDevice
@@ -58,6 +81,10 @@ class MidiDeviceController(
         }
 
         override fun onMidiDeviceConnectionStateChanged(device: MidiDeviceInfo?, isConnected: Boolean, message: String) {
+            if (!isConnected) {
+                releasePedalOfLostController()
+            }
+
             onMain {
                 activeDevice = device
                 isDeviceConnected = isConnected
@@ -66,6 +93,17 @@ class MidiDeviceController(
         }
 
         override fun onNoteOn(note: Int, velocity: Float) {
+            // With hold on, a new press of a latched note releases it, as on the on-screen keyboard
+            if (keyboard.isLatched(note)) {
+                onMain {
+                    keyboard.releaseLatchedExternal(note)
+                    lastEventText = "Note Off: ${MidiControllerManager.getNoteName(note)}"
+                }
+
+                engine.sendNoteOff(note, velocity)
+                return
+            }
+
             onMain {
                 if (keyboard.showExternalNoteOn(note)) {
                     lastEventText = "Note On: ${MidiControllerManager.getNoteName(note)} (${(velocity * MIDI_7BIT_MAX).toInt()})"
@@ -76,6 +114,11 @@ class MidiDeviceController(
         }
 
         override fun onNoteOff(note: Int, velocity: Float) {
+            // With hold on, releasing the key does not end the note
+            if (keyboard.isHoldActive) {
+                return
+            }
+
             onMain {
                 if (keyboard.showExternalNoteOff(note)) {
                     lastEventText = "Note Off: ${MidiControllerManager.getNoteName(note)}"
@@ -104,6 +147,18 @@ class MidiDeviceController(
         }
 
         override fun onControlChange(controller: Int, value: Float) {
+            if (controller == SUSTAIN_CONTROLLER) {
+                val isDown = value >= SUSTAIN_DOWN_THRESHOLD
+
+                // Only a change of the pedal counts: a controller repeating its value must not undo the hold button
+                if (isDown != isPedalDown) {
+                    isPedalDown = isDown
+                    onMain {
+                        keyboard.setSustainPedal(isDown)
+                    }
+                }
+            }
+
             engine.sendControlChange(TARGET_SLOT_INDEX, controller, value)
             showThrottled { "CC #$controller: ${(value * MIDI_7BIT_MAX).toInt()}" }
         }

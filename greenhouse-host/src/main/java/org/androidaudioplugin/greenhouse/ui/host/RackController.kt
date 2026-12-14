@@ -83,6 +83,9 @@ class RackController(
     /** Latest preset request per slot; read-backs from superseded requests are dropped. */
     private val presetRequestIds = IntArray(NUM_RACK_SLOTS)
 
+    /** Called as the instrument is removed or replaced, to end the notes it was playing (e.g. latched by hold). */
+    var onInstrumentReleased: (() -> Unit)? = null
+
     var activeSlotIndex by mutableIntStateOf(INSTRUMENT_SLOT_INDEX)
         private set
 
@@ -608,6 +611,11 @@ class RackController(
     /** Detaches and releases whatever is in the slot and resets its UI state. */
     private fun releaseSlot(slotIndex: Int, loadingPluginName: String?) {
         val device = slots[slotIndex].device
+
+        if (slotIndex == INSTRUMENT_SLOT_INDEX && device != null) {
+            onInstrumentReleased?.invoke()
+        }
+
         audio.engine.setSlotBypassed(slotIndex, false)
         audio.engine.clearSlot(slotIndex)
 

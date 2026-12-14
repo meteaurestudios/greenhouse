@@ -72,6 +72,9 @@ class HostViewModel(application: Application, config: HostConfig) : AndroidViewM
     val sessions = RackSessionController(application, rack, audio, browser, sequencer, viewModelScope, postStatus)
 
     init {
+        // Held notes would hang on without their instrument: end them when it goes
+        rack.onInstrumentReleased = { keyboard.releaseAllNotes() }
+
         sessions.refreshSavedSessions()
         browser.refresh {
             sessions.restoreAutosaveIfRackEmpty()
