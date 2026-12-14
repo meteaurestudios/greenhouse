@@ -106,7 +106,8 @@ class SequencerController(
          *
          * With a [quantizeTicks] grid (0: none), the notes are where the engine plays them: each start
          * on the nearest grid line (the loop end wraps to the start), its end moved with it, up to the
-         * loop end. Held notes stay where they were played until released.
+         * loop end. Held notes stay where they were played until released. Events beyond the loop (it
+         * was shortened after recording) are left out, as the engine does not play them.
          */
         fun extractNotes(packed: IntArray, lengthTicks: Long, isRecording: Boolean = false, quantizeTicks: Int = 0): List<SequenceNote> {
             val notes = mutableListOf<SequenceNote>()
@@ -129,6 +130,15 @@ class SequencerController(
                 val isMidi1ZeroVelocity = type == UMP_MIDI1_CHANNEL_VOICE && (word0 and UMP_DATA7_MASK) == 0
 
                 val isNoteOn = status == UMP_STATUS_NOTE_ON && !isMidi1ZeroVelocity
+
+                // A note-on past the loop end (it was shortened, also while recording): the engine never plays it.
+                // Left out before pairing, or its note-off would look like a note held across the loop end.
+                // Note-offs stay: they end the notes that do play, and a note quantized onto the loop end
+                // wraps with its release.
+                if (isNoteOn && tick >= lengthTicks) {
+                    continue
+                }
+
                 val open = openNotes.remove(key)
 
                 if (open != null) {
