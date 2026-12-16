@@ -6,9 +6,9 @@ This document outlines the architectural milestones, remaining tasks, and future
 
 ## 🌟 Summary of Completed Milestones
 
-- ✅ **Native C++ Audio Engine (`NativeAudioEngine`)**: Ultra low-latency C++ Oboe audio engine executing dynamic multi-slot signal chains (Slot 0 instrument $\rightarrow$ Slot $1 \dots N-1$ effects) with lock-free atomics and zero-allocation realtime callbacks.
-- ✅ **Decoupled FIFO Render Architecture & MMAP Burst Detection**: Lock-free circular ring buffers decoupling the high-priority Oboe audio callback from the AAP plugin graph execution, coupled with native Android MMAP burst size detection and configurable buffer multiplier settings.
-- ✅ **Real-Time Per-Slot VU & Peak Level Meters**: Lock-free SIMD-accelerated peak & RMS stereo audio meter extraction in C++ (`AudioSimd.h`) paired with phosphor green/amber/red LED level meter UI on each rack slot card and smooth, responsive peak needles.
+- ✅ **Native C++ Audio Engine (`RackEngine` on `OboeEngine`)**: Low-latency Oboe / AAudio engine at the device's native rate, running the rack in fixed-size blocks (instrument slot 0, then effect slots) with lock-free atomics and no allocation or locking on the audio thread.
+- ✅ **MMAP Detection & Latency Tuning**: Exclusive / MMAP stream with a retry when the legacy path is returned, automatic buffer growth on underruns, and ADPF workload hints.
+- ✅ **Real-Time Per-Slot Level Meters**: Lock-free SIMD-accelerated stereo peak measurement in C++ (`AudioSimd.h`), shown as a level gauge on each slot chip with a held peak dot.
 - ✅ **Lifecycle-Aware Background Audio Management**: Automatically pauses audio stream and DSP processing when the application enters the background, and seamlessly resumes when returning to foreground.
 - ✅ **Real-Time DSP CPU Load Monitors**: Live DSP callback load meter in the master workstation banner, per-slot load badges on active rack cards, and comprehensive hardware diagnostics in Engine Settings.
 - ✅ **Hardware MIDI Controller Input & Stream Parser (`MidiControllerManager`)**:
@@ -22,7 +22,7 @@ This document outlines the architectural milestones, remaining tasks, and future
   - Complete plugin binary state chunk serialization via `getState()` / `setState()` encoded as Base64, combined with explicit parameter state maps, bypass states, and extensible custom metadata.
   - Automatic background autosave and seamless cold-start session restoration.
   - Dedicated studio session management menu (`RackSessionDialog`) with custom preset naming, 1-tap loading, deletion, SAF document import, and Android share sheet integration.
-- ✅ **Dynamic Multi-Slot Workstation Rack**: Configurable $N$-slot signal chains with active slot focus, parameter modulation, bypass toggles, and safe concurrent teardown/instantiation guards.
+- ✅ **Multi-Slot Workstation Rack**: Instrument slot followed by effect slots, with active slot focus, bypass toggles, and safe concurrent teardown/instantiation guards.
 - ✅ **Per-Slot Level & Dry/Wet Mix**: Host gain and dry/wet blend for each rack slot, ramped per block in the native engine for click-free changes, reset when a new plugin is loaded, and saved with `.ghrack` sessions.
 - ✅ **MIDI Sequence Recorder (`MidiSequencer`)**:
   - Native loop recorder in the audio engine that records the notes played on each rack slot (on-screen keyboard or hardware MIDI) and plays them back sample-accurately as MIDI 2.0 UMP, lock-free on the audio thread.
@@ -31,7 +31,7 @@ This document outlines the architectural milestones, remaining tasks, and future
   - Standard MIDI File (`.mid`) import and export, and the sequence is saved with `.ghrack` sessions.
 - ✅ **Live Interactive MIDI Keyboard**: Octave shifting, note latch/hold mode, and polyphonic MIDI 2.0 UMP event dispatching.
 - ✅ **Comprehensive Plugin Browser**: Instant developer filtering, category badges, text search, and direct slot routing.
-- ✅ **Diagnostic & Engine Settings Screen**: Real-time audio hardware inspection, buffer sizing, burst metrics, and log monitor.
+- ✅ **Diagnostic & Engine Settings Screen**: Real-time audio hardware inspection, buffer sizing, and burst metrics.
 - ✅ **Production Release Signing & CI/CD**: Keystore signing configuration for secure local/CI builds and automated GitHub Actions workflows for testing, building, and release publishing.
 
 ---
