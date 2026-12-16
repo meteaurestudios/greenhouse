@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <map>
 #include <set>
 #include <vector>
@@ -553,6 +554,30 @@ void testUndoingEveryTakeWhileRecordingInAuto()
     CHECK(sequencer.getStatus().mLengthTicks > BAR);
 }
 
+void testNonFiniteSettingsAreIgnored()
+{
+    Harness harness;
+    auto& sequencer = harness.mSequencer;
+
+    // Values read from a hand-edited session: a NaN tempo used to stall the audio thread in the metronome
+    auto settings = sequencer.getSettings();
+    settings.mBpm = std::numeric_limits<double>::quiet_NaN();
+    settings.mMetronomeLevelDb = std::numeric_limits<float>::quiet_NaN();
+    sequencer.setSettings(settings);
+    CHECK(sequencer.getSettings().mBpm == DEFAULT_SEQUENCER_BPM);
+    CHECK(std::isfinite(sequencer.getSettings().mMetronomeLevelDb));
+
+    // Recording clicks the metronome: blocks keep rendering
+    sequencer.startRecording();
+    harness.run(1);
+    harness.send(noteOn(60));
+    harness.runTicks(BAR);
+    harness.send(noteOff(60));
+    harness.runTicks(BEAT);
+    sequencer.stop();
+    CHECK(sequencer.getStatus().mEventCount == 2);
+}
+
 void testStandardMidiFile()
 {
     constexpr double FILE_BPM = 97.0;
@@ -628,6 +653,7 @@ int main()
     testPhrases();
     testUndoingEveryTakeWhileRecordingInAuto();
     testStandardMidiFile();
+    testNonFiniteSettingsAreIgnored();
 
     if (gFailures > 0) {
         std::printf("%d failure(s)\n", gFailures);

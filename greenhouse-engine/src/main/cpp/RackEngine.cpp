@@ -2,6 +2,7 @@
 #include "utils/AudioSimd.h"
 #include "utils/Logging.h"
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace greenhouse
@@ -152,14 +153,15 @@ void RackEngine::setSlotBypassed(int32_t slotIndex, bool bypassed)
 
 void RackEngine::setSlotGain(int32_t slotIndex, float gain)
 {
-    if (isValidSlot(slotIndex)) {
+    // std::clamp() lets NaN through, and the audio thread would mix it into every sample
+    if (isValidSlot(slotIndex) && std::isfinite(gain)) {
         mSlots[slotIndex].mGain.store(std::clamp(gain, SILENT_GAIN, MAX_SLOT_GAIN), std::memory_order_relaxed);
     }
 }
 
 void RackEngine::setSlotMix(int32_t slotIndex, float mix)
 {
-    if (isValidSlot(slotIndex)) {
+    if (isValidSlot(slotIndex) && std::isfinite(mix)) {
         mSlots[slotIndex].mMix.store(std::clamp(mix, DRY_ONLY_MIX, WET_ONLY_MIX), std::memory_order_relaxed);
     }
 }

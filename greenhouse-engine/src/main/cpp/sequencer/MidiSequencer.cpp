@@ -101,10 +101,20 @@ void MidiSequencer::setSettings(const SequencerSettings& settings)
     std::lock_guard<std::mutex> lock(mMutex);
 
     auto clamped = settings;
-    clamped.mBpm = std::clamp(settings.mBpm, MIN_SEQUENCER_BPM, MAX_SEQUENCER_BPM);
+
+    // std::clamp() lets NaN through: a NaN tempo would stall the audio thread in scheduleClicks()
+    if (!std::isfinite(settings.mBpm)) {
+        clamped.mBpm = mSettings.mBpm;
+    }
+
+    if (!std::isfinite(settings.mMetronomeLevelDb)) {
+        clamped.mMetronomeLevelDb = mSettings.mMetronomeLevelDb;
+    }
+
+    clamped.mBpm = std::clamp(clamped.mBpm, MIN_SEQUENCER_BPM, MAX_SEQUENCER_BPM);
     clamped.mLengthBars = std::clamp(settings.mLengthBars, AUTO_LENGTH_BARS, MAX_SEQUENCE_LENGTH_BARS);
     clamped.mQuantizeTicks = std::clamp(settings.mQuantizeTicks, 1, static_cast<int32_t>(SEQUENCER_TICKS_PER_BAR));
-    clamped.mMetronomeLevelDb = std::clamp(settings.mMetronomeLevelDb, MIN_METRONOME_LEVEL_DB, MAX_METRONOME_LEVEL_DB);
+    clamped.mMetronomeLevelDb = std::clamp(clamped.mMetronomeLevelDb, MIN_METRONOME_LEVEL_DB, MAX_METRONOME_LEVEL_DB);
 
     // The metronome level only changes how loud the next clicks are: the sequence is untouched, and
     // not republished. It is a saved setting all the same: the revision marks the session modified.

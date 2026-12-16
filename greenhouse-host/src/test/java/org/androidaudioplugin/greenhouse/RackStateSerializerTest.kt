@@ -3,6 +3,7 @@ package org.androidaudioplugin.greenhouse
 import org.androidaudioplugin.greenhouse.core.SequencerSettings
 import org.androidaudioplugin.greenhouse.data.RackPreset
 import org.androidaudioplugin.greenhouse.data.SequenceState
+import org.androidaudioplugin.greenhouse.data.SlotHostSettings
 import org.androidaudioplugin.greenhouse.data.RackStateSerializer
 import org.androidaudioplugin.greenhouse.data.SlotState
 import org.junit.Assert.assertEquals
@@ -245,5 +246,36 @@ class RackStateSerializerTest {
 
         assertEquals(SlotState.DEFAULT_SOURCE, parsed!!.slots.single().source)
         assertEquals(TEST_PLUGIN_SYNTH_ID, parsed.slots.single().pluginId)
+    }
+
+    @Test
+    fun testNonFiniteValuesAreReplaced() {
+        // A shared session could carry non-finite numbers. Android's org.json also reads "NaN" and "Infinity"
+        // strings as numbers; the JVM one used by these tests does not, so out of range literals stand in for them.
+        val json = """
+            {
+              "name": "Hand edited",
+              "slots": [
+                {
+                  "slotIndex": 0,
+                  "levelDb": 1e999,
+                  "mix": -1e999,
+                  "parameters": { "$TEST_PARAM_CUTOFF": 1e999, "$TEST_PARAM_DELAY_TIME": "NaN", "$TEST_PARAM_RESONANCE": 0.5 }
+                }
+              ],
+              "sequence": { "bpm": 1e999, "metronomeLevelDb": -1e999 }
+            }
+        """.trimIndent()
+
+        val preset = RackStateSerializer.deserializeFromJson(json)
+        assertNotNull(preset)
+
+        val slot = preset!!.slots.single()
+        val defaults = SequencerSettings()
+        assertEquals(SlotHostSettings.DEFAULT_LEVEL_DB, slot.levelDb, 0f)
+        assertEquals(SlotHostSettings.INITIAL_MIX, slot.mix, 0f)
+        assertEquals(mapOf(TEST_PARAM_RESONANCE to 0.5), slot.parameters)
+        assertEquals(defaults.bpm, preset.sequence!!.settings.bpm, 0.0)
+        assertEquals(defaults.metronomeLevelDb, preset.sequence!!.settings.metronomeLevelDb, 0f)
     }
 }

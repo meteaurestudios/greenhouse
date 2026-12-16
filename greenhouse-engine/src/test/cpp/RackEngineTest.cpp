@@ -225,7 +225,8 @@ public:
     bool lastOutputIs(float value) const
     {
         for (auto sample : mOutput) {
-            if (std::fabs(sample - value) > TOLERANCE) {
+            // Written so that NaN, for which every comparison is false, counts as a mismatch
+            if (!(std::fabs(sample - value) <= TOLERANCE)) {
                 return false;
             }
         }
@@ -331,6 +332,12 @@ void testLevelAndMix()
 
     rack.mEngine.setSlotMix(EFFECT_SLOT_INDEX, WET_ONLY_MIX);
     rack.mEngine.setSlotGain(EFFECT_SLOT_INDEX, HALF_GAIN);
+    rack.renderSettled();
+    CHECK(rack.lastOutputIs(SOURCE_LEVEL * EFFECT_GAIN * HALF_GAIN));
+
+    // Non-finite values (e.g. from a hand-edited session) are ignored
+    rack.mEngine.setSlotGain(EFFECT_SLOT_INDEX, std::numeric_limits<float>::quiet_NaN());
+    rack.mEngine.setSlotMix(EFFECT_SLOT_INDEX, std::numeric_limits<float>::infinity());
     rack.renderSettled();
     CHECK(rack.lastOutputIs(SOURCE_LEVEL * EFFECT_GAIN * HALF_GAIN));
 }

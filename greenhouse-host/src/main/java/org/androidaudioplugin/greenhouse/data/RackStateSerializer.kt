@@ -145,10 +145,10 @@ object RackStateSerializer {
 
                         val isBypassed = slotObj.optBoolean(KEY_IS_BYPASSED, false)
                         // Absent from sessions saved before the host level and mix existed
-                        val levelDb = slotObj.optDouble(KEY_LEVEL_DB, SlotHostSettings.DEFAULT_LEVEL_DB.toDouble())
+                        val levelDb = slotObj.optFiniteDouble(KEY_LEVEL_DB, SlotHostSettings.DEFAULT_LEVEL_DB.toDouble())
                             .toFloat()
                             .coerceIn(SlotHostSettings.MIN_LEVEL_DB, SlotHostSettings.MAX_LEVEL_DB)
-                        val mix = slotObj.optDouble(KEY_MIX, SlotHostSettings.INITIAL_MIX.toDouble())
+                        val mix = slotObj.optFiniteDouble(KEY_MIX, SlotHostSettings.INITIAL_MIX.toDouble())
                             .toFloat()
                             .coerceIn(SlotHostSettings.DRY_ONLY_MIX, SlotHostSettings.WET_ONLY_MIX)
                         val selectedPresetIndex = slotObj.optInt(KEY_SELECTED_PRESET_INDEX, -1)
@@ -169,7 +169,12 @@ object RackStateSerializer {
                                 val paramId = keyStr.toIntOrNull()
 
                                 if (paramId != null) {
-                                    paramsMap[paramId] = paramsObj.optDouble(keyStr, 0.0)
+                                    val value = paramsObj.optDouble(keyStr)
+
+                                    // A value that is not a finite number (missing, text, NaN) is left to the plugin
+                                    if (value.isFinite()) {
+                                        paramsMap[paramId] = value
+                                    }
                                 }
                             }
                         }
@@ -251,11 +256,11 @@ object RackStateSerializer {
     private fun deserializeSequence(sequenceObj: JSONObject): SequenceState {
         val defaults = SequencerSettings()
         val settings = SequencerSettings(
-            bpm = sequenceObj.optDouble(KEY_BPM, defaults.bpm),
+            bpm = sequenceObj.optFiniteDouble(KEY_BPM, defaults.bpm),
             lengthBars = sequenceObj.optInt(KEY_LENGTH_BARS, defaults.lengthBars),
             isQuantizing = sequenceObj.optBoolean(KEY_IS_QUANTIZING, defaults.isQuantizing),
             quantizeTicks = sequenceObj.optInt(KEY_QUANTIZE_TICKS, defaults.quantizeTicks),
-            metronomeLevelDb = sequenceObj.optDouble(KEY_METRONOME_LEVEL_DB, defaults.metronomeLevelDb.toDouble()).toFloat()
+            metronomeLevelDb = sequenceObj.optFiniteDouble(KEY_METRONOME_LEVEL_DB, defaults.metronomeLevelDb.toDouble()).toFloat()
         )
         val eventsBase64 = if (sequenceObj.isNull(KEY_EVENTS_BASE64)) {
             null
@@ -264,5 +269,16 @@ object RackStateSerializer {
         }
 
         return SequenceState(settings, eventsBase64, sequenceObj.optInt(KEY_AUTO_LENGTH_BARS, 0))
+    }
+
+    /** Like optDouble(), but [fallback] also replaces NaN and infinite values, which org.json reads from "NaN" or "Infinity". */
+    private fun JSONObject.optFiniteDouble(key: String, fallback: Double): Double {
+        val value = optDouble(key, fallback)
+
+        return if (value.isFinite()) {
+            value
+        } else {
+            fallback
+        }
     }
 }
