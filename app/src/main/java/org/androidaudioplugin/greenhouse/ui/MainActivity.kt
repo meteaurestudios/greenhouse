@@ -28,7 +28,11 @@ class MainActivity : ComponentActivity() {
 
         lifecycle.addObserver(viewModel)
 
-        handleIntent(intent)
+        // Only on a fresh start: a recreated activity (process restored, configuration change) still
+        // carries the intent it was started with, and importing it again would replace the rack
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
 
         setContent {
             GreenhouseTheme {
@@ -59,7 +63,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         val uri = intent?.data
 
-        if (uri != null) {
+        if (intent?.action == Intent.ACTION_VIEW && uri != null) {
             viewModel.sessions.importSessionFromUri(uri)
         }
     }
