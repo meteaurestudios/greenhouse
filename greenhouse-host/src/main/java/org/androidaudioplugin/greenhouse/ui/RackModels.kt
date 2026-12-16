@@ -11,6 +11,7 @@ import org.androidaudioplugin.greenhouse.data.SlotHostSettings
 import org.androidaudioplugin.greenhouse.device.DeviceInfo
 import org.androidaudioplugin.greenhouse.device.DevicePreset
 import org.androidaudioplugin.greenhouse.device.SlotDevice
+import java.util.concurrent.ConcurrentHashMap
 
 enum class StudioRackViewMode(val title: String) {
     PARAMETERS("Parameters"),
@@ -97,11 +98,14 @@ class SlotUiState {
     /** Parameter values shown by the UI, keyed by parameter ID. */
     val parameterValues = mutableStateMapOf<Int, Double>()
 
-    /** Last values read back from the plugin, used to detect changes made from the plugin's own UI. */
-    val lastPluginValues = mutableMapOf<Int, Double>()
+    /**
+     * Last values read back from the plugin, used to detect changes made from the plugin's own UI.
+     * Concurrent: the monitor loop reads and writes it off the main thread.
+     */
+    val lastPluginValues: MutableMap<Int, Double> = ConcurrentHashMap()
 
-    /** When the host last edited each parameter, so plugin read-back doesn't fight the user's gesture. */
-    val lastHostEditTimestamps = mutableMapOf<Int, Long>()
+    /** When the host last edited each parameter, so plugin read-back doesn't fight the user's gesture. Read off the main thread. */
+    val lastHostEditTimestamps: MutableMap<Int, Long> = ConcurrentHashMap()
 
     val nativeUiZoom = SlotNativeUiZoomState()
 
