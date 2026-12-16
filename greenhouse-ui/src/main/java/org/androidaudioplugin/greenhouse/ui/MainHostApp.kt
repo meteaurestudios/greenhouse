@@ -26,6 +26,7 @@ import org.androidaudioplugin.greenhouse.ui.screens.PluginBrowserScreen
 import org.androidaudioplugin.greenhouse.ui.screens.StudioRackScreen
 import org.androidaudioplugin.greenhouse.ui.screens.rack.BannerSnackbarHost
 import org.androidaudioplugin.greenhouse.ui.theme.*
+import org.androidaudioplugin.greenhouse.ui.components.ScreenTouchWatcher
 import org.androidaudioplugin.greenhouse.ui.components.gestureLineInset
 
 private const val ROUTE_RACK = "rack"
@@ -103,7 +104,8 @@ fun MainHostApp(
             ) {
                 composable(ROUTE_RACK) {
                     // Only the sides: the rack's header and keyboard bands run under the status and navigation bars
-                    Box(modifier = Modifier.padding(start = edgeToEdgePadding.calculateStartPadding(layoutDirection), end = edgeToEdgePadding.calculateEndPadding(layoutDirection))) {
+                    // Watches the touches, so a control armed for a confirmation tap is put back by a tap elsewhere
+                    ScreenTouchWatcher(modifier = Modifier.padding(start = edgeToEdgePadding.calculateStartPadding(layoutDirection), end = edgeToEdgePadding.calculateEndPadding(layoutDirection))) {
                         StudioRackScreen(
                             viewModel = viewModel,
                             onNavigateToBrowser = { navController.safeNavigate(ROUTE_BROWSER) },

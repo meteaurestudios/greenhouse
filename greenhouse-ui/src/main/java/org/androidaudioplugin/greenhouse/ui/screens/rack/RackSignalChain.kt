@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import org.androidaudioplugin.greenhouse.ui.components.PianoKeysIcon
 import org.androidaudioplugin.greenhouse.ui.components.SILENCE_PEAK_THRESHOLD
 import org.androidaudioplugin.greenhouse.ui.components.amplitudeToNormalizedLevel
+import org.androidaudioplugin.greenhouse.ui.components.onTapOutside
 import org.androidaudioplugin.greenhouse.ui.components.peakNeedleColor
 import org.androidaudioplugin.greenhouse.ui.components.rememberPeakHold
 import org.androidaudioplugin.greenhouse.ui.theme.MeterClipColor
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -706,6 +708,9 @@ private fun SlotPanel(
 ) {
     val accent = slotAccentColor(slot.index)
     val isLoaded = slot.device != null
+    // Like the sequencer's Clear: a first tap arms Remove, a second one removes the device. Another slot or
+    // device, or a tap anywhere else, puts it back
+    var isRemoveArmed by remember(slot.index, slot.device) { mutableStateOf(false) }
 
     // Across the full width: the controls get all of it
     Column(
@@ -748,27 +753,45 @@ private fun SlotPanel(
                             Row(
                                 modifier = Modifier
                                     .fillMaxHeight()
+                                    // A tap anywhere else puts it back to Remove
+                                    .onTapOutside(isEnabled = isRemoveArmed) { isRemoveArmed = false }
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
-                                        onClick = onUnload
+                                        onClick = {
+                                            if (isRemoveArmed) {
+                                                onUnload()
+                                            }
+
+                                            isRemoveArmed = !isRemoveArmed
+                                        }
                                     )
                                     .padding(horizontal = DEVICE_BAR_PADDING),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(REMOVE_ICON_SPACING)
                             ) {
+                                val removeColor = if (isRemoveArmed) {
+                                    DangerRed
+                                } else {
+                                    TextMuted
+                                }
+
                                 Icon(
                                     imageVector = Icons.Default.RemoveCircleOutline,
                                     contentDescription = null,
-                                    tint = TextMuted,
+                                    tint = removeColor,
                                     modifier = Modifier.size(REMOVE_ICON_SIZE)
                                 )
 
                                 Text(
-                                    text = "Remove",
+                                    text = if (isRemoveArmed) {
+                                        "Confirm"
+                                    } else {
+                                        "Remove"
+                                    },
                                     fontSize = REMOVE_FONT_SIZE,
                                     fontWeight = FontWeight.Medium,
-                                    color = TextMuted,
+                                    color = removeColor,
                                     maxLines = 1,
                                     softWrap = false
                                 )
