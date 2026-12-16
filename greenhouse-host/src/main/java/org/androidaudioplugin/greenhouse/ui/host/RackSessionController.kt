@@ -30,8 +30,8 @@ class RackSessionController(
     companion object {
         private const val TAG = "RackSessionController"
         const val AUTOSAVE_SESSION_NAME = "Autosave Session"
-        const val DEFAULT_CAPTURE_NAME = "Current Session"
-        const val IMPORTED_SESSION_NAME = "Imported Session"
+        const val DEFAULT_CAPTURE_NAME = "Current session"
+        const val IMPORTED_SESSION_NAME = "Imported session"
         /** Matches no rack revision: the session has unsaved changes. */
         private const val UNSAVED_REVISION = -1
         /** Autosave property: the autosaved rack differs from its saved session, so it is still unsaved after a relaunch. */

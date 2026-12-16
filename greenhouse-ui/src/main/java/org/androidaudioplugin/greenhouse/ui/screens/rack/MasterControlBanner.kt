@@ -550,7 +550,7 @@ fun MidiDeviceSelectionDialog(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = "DISCONNECT",
+                                    text = "Disconnect",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -741,7 +741,7 @@ fun MidiDeviceSelectionDialog(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        Text("RESCAN", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Rescan", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -753,7 +753,7 @@ fun MidiDeviceSelectionDialog(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("DONE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

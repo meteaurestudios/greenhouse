@@ -55,7 +55,7 @@ class HostViewModel(application: Application, config: HostConfig) : AndroidViewM
         }
     }
 
-    var statusMessage by mutableStateOf("Welcome to AAP Studio Host")
+    var statusMessage by mutableStateOf("Welcome to Greenhouse")
         private set
 
     private val postStatus: (String) -> Unit = { statusMessage = it }
