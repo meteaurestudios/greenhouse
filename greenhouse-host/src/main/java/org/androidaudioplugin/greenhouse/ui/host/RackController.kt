@@ -92,8 +92,9 @@ class RackController(
     var currentViewMode by mutableStateOf(StudioRackViewMode.PARAMETERS)
         private set
 
+    /** A device is being created in the rack, or a session restore is filling it: no other load can start. */
     var isInstantiating by mutableStateOf(false)
-        private set
+        internal set
 
     /** Bumped by every edit to the rack's content, so the session can tell whether it has unsaved changes. */
     var revision by mutableIntStateOf(0)

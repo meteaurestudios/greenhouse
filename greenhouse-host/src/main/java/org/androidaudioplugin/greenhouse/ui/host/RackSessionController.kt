@@ -164,6 +164,11 @@ class RackSessionController(
                     return@withContext
                 }
 
+                // Before the session is renamed: a Save would otherwise write the rack still loaded into this file
+                if (rejectIfBusy()) {
+                    return@withContext
+                }
+
                 currentSessionName = preset.name.ifBlank { file.nameWithoutExtension }
                 currentSessionFile = file
                 restore(preset, onComplete = onComplete)
@@ -179,6 +184,10 @@ class RackSessionController(
                 if (preset == null) {
                     postStatus("Couldn't import that file.")
                     onComplete?.invoke(false)
+                    return@withContext
+                }
+
+                if (rejectIfBusy()) {
                     return@withContext
                 }
 
@@ -249,6 +258,11 @@ class RackSessionController(
 
     /** Empties the rack and the sequence, and detaches from any saved session. */
     fun startNewSession() {
+        // A restore in progress would fill the rack again
+        if (rejectIfBusy()) {
+            return
+        }
+
         rack.unloadAll()
         currentSessionName = null
         currentSessionFile = null
@@ -260,7 +274,7 @@ class RackSessionController(
 
     fun autosave() {
         // A rack that is still loading is partly empty: keep the last autosave instead
-        if (isOperationInProgress || rack.isInstantiating) {
+        if (isBusy) {
             return
         }
 
@@ -292,6 +306,10 @@ class RackSessionController(
             }
 
             withContext(Dispatchers.Main) {
+                if (isBusy || !rack.isEmpty) {
+                    return@withContext
+                }
+
                 if (preset.name.isNotBlank() && preset.name != AUTOSAVE_SESSION_NAME && preset.name != DEFAULT_CAPTURE_NAME) {
                     currentSessionName = preset.name
                     currentSessionFile = sessionManager.findPresetFile(preset.name)
@@ -305,7 +323,7 @@ class RackSessionController(
     /** Re-creates every loaded plugin at [sampleRate] with its current state, e.g. after switching to Bluetooth headphones. */
     fun reloadAtSampleRate(sampleRate: Int) {
         // Checked before capturing, which queries every plugin: the caller retries later
-        if (isOperationInProgress || rack.isInstantiating) {
+        if (isBusy) {
             return
         }
 
@@ -334,60 +352,31 @@ class RackSessionController(
         modifiedWhenLoaded: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        if (isOperationInProgress || rack.isInstantiating) {
+        if (rejectIfBusy()) {
             return
         }
 
         isOperationInProgress = true
+        // Keeps plugin loads out of the rack while the session fills it: a device loaded meanwhile would be leaked
+        rack.isInstantiating = true
         postStatus("Loading '${preset.name}'…")
 
         scope.launch(Dispatchers.Main) {
-            val wasAudioActive = audio.isProcessing
-
-            if (wasAudioActive) {
-                audio.pause()
-            }
-
-            rack.unloadAll()
-            val savedSlots = SlotPlacement.place(preset.slots, rack.slotTypes)
-            rack.restoreHostSettings(savedSlots)
-
-            sequencer.restore(preset.sequence)
-
             var anyError = false
 
-            for (slotState in savedSlots) {
-                if (!rack.isValidSlot(slotState.slotIndex) || !slotState.isLoaded || slotState.pluginId.isNullOrBlank()) {
-                    continue
-                }
+            try {
+                anyError = !restoreContent(preset, playWhenLoaded)
 
-                val device = browser.findDevice(slotState.source, slotState.pluginId, slotState.packageName, slotState.displayName)
-
-                if (device == null) {
-                    val missingName = slotState.displayName ?: slotState.pluginId
-                    Log.w(TAG, "$missingName (${slotState.source}) not available")
-                    postStatus("$missingName is not available on this device")
-                    anyError = true
-                    continue
+                savedRevision = if (modifiedWhenLoaded) {
+                    UNSAVED_REVISION
+                } else {
+                    currentRevision()
                 }
-
-                if (!rack.restoreSlot(slotState, device)) {
-                    anyError = true
-                }
+            } finally {
+                rack.isInstantiating = false
+                isOperationInProgress = false
             }
 
-            // A session with plugins in it should be playable right away, including the autosave restored at launch.
-            if (wasAudioActive || (playWhenLoaded && !rack.isEmpty)) {
-                audio.requestRunning()
-            }
-
-            savedRevision = if (modifiedWhenLoaded) {
-                UNSAVED_REVISION
-            } else {
-                currentRevision()
-            }
-
-            isOperationInProgress = false
             autosave()
 
             val status = if (anyError) {
@@ -399,5 +388,66 @@ class RackSessionController(
             postStatus(status)
             onComplete?.invoke(!anyError)
         }
+    }
+
+    /** Fills the rack and the sequencer with [preset]. Returns false if a plugin could not be restored. */
+    private suspend fun restoreContent(preset: RackPreset, playWhenLoaded: Boolean): Boolean {
+        val wasAudioActive = audio.isProcessing
+
+        if (wasAudioActive) {
+            audio.pause()
+        }
+
+        rack.unloadAll()
+        val savedSlots = SlotPlacement.place(preset.slots, rack.slotTypes)
+        rack.restoreHostSettings(savedSlots)
+
+        sequencer.restore(preset.sequence)
+
+        var anyError = false
+
+        for (slotState in savedSlots) {
+            if (!rack.isValidSlot(slotState.slotIndex) || !slotState.isLoaded || slotState.pluginId.isNullOrBlank()) {
+                continue
+            }
+
+            val device = browser.findDevice(slotState.source, slotState.pluginId, slotState.packageName, slotState.displayName)
+
+            if (device == null) {
+                val missingName = slotState.displayName ?: slotState.pluginId
+                Log.w(TAG, "$missingName (${slotState.source}) not available")
+                postStatus("$missingName is not available on this device")
+                anyError = true
+                continue
+            }
+
+            if (!rack.restoreSlot(slotState, device)) {
+                anyError = true
+            }
+        }
+
+        // A session with plugins in it should be playable right away, including the autosave restored at launch.
+        if (wasAudioActive || (playWhenLoaded && !rack.isEmpty)) {
+            audio.requestRunning()
+        }
+
+        return !anyError
+    }
+
+    /** A session load, a plugin load or a crashed plugin reload is under way. */
+    private val isBusy: Boolean
+        get() = isOperationInProgress || rack.isInstantiating
+
+    /**
+     * Tells the user the rack is busy and returns true if it is; false lets the session operation go on.
+     * The operation's onComplete is not called: nothing was started, and the session dialog stays open to retry.
+     */
+    private fun rejectIfBusy(): Boolean {
+        if (!isBusy) {
+            return false
+        }
+
+        postStatus("The rack is still loading: try again in a moment.")
+        return true
     }
 }
