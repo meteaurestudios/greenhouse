@@ -76,7 +76,9 @@ private val KEYBOARD_TOGGLE_ICON_SIZE = 28.dp
 private const val KEYBOARD_TOGGLE_FOLDED_ALPHA = 0.45f
 private const val HOLD_BLINK_MIN_ALPHA = 0.45f
 private const val HOLD_BLINK_HALF_PERIOD_MS = 900
-private val KEYBOARD_PANEL_BOTTOM_PADDING = 14.dp
+// Keeps the keys out of the system's swipe zone at the bottom edge (24dp in AOSP): with the three buttons
+// hidden, a note slid up from there shows the bar, invisible over the keys, and the next note lands on Home
+private val KEYBOARD_PANEL_BOTTOM_PADDING = 24.dp
 private val KEYBOARD_PANEL_SPACING = 10.dp
 private val KEYBOARD_KEYS_CORNER_RADIUS = 10.dp
 // The open sequencer: a recessed tray above the controls, and its tab in the controls row joined to it
