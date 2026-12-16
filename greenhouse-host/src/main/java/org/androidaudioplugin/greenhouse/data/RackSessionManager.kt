@@ -8,6 +8,8 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Manages file-system storage for autosaved sessions and user-created rack presets (.ghrack).
@@ -18,6 +20,7 @@ class RackSessionManager(private val context: Context) {
         private const val SESSION_DIR_NAME = "session"
         private const val PRESETS_DIR_NAME = "presets"
         private const val AUTOSAVE_FILE_NAME = "autosave_session.ghrack"
+        private const val TEMP_SUFFIX = ".tmp"
     }
 
     private val sessionDir: File
@@ -44,7 +47,7 @@ class RackSessionManager(private val context: Context) {
     fun saveAutosession(preset: RackPreset): Boolean {
         return try {
             val json = RackStateSerializer.serializeToJson(preset)
-            autosaveFile.writeText(json)
+            writeAtomically(autosaveFile, json)
             true
         } catch (e: Throwable) {
             Log.e(TAG, "Error saving autosession", e)
@@ -109,7 +112,7 @@ class RackSessionManager(private val context: Context) {
                 modifiedAt = System.currentTimeMillis()
             )
             val json = RackStateSerializer.serializeToJson(updatedPreset)
-            targetFile.writeText(json)
+            writeAtomically(targetFile, json)
             targetFile
         } catch (e: Throwable) {
             Log.e(TAG, "Error saving preset $name", e)
@@ -206,6 +209,26 @@ class RackSessionManager(private val context: Context) {
         } catch (e: Throwable) {
             Log.e(TAG, "Error deleting preset file ${file.name}", e)
             false
+        }
+    }
+
+    /**
+     * Writes to a temporary file and renames it over [target], so a crash or power loss mid-write never leaves a
+     * truncated file. Each write has its own temporary file: two saves of the same session can run at once.
+     */
+    private fun writeAtomically(target: File, text: String) {
+        val temp = File.createTempFile(target.name, TEMP_SUFFIX, target.parentFile)
+
+        try {
+            FileOutputStream(temp).use { stream ->
+                stream.write(text.toByteArray(Charsets.UTF_8))
+                // On disk before the rename, so a power loss cannot leave the renamed file empty
+                stream.fd.sync()
+            }
+
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            temp.delete()
         }
     }
 
