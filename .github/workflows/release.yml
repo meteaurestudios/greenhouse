@@ -84,6 +84,25 @@ jobs:
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           "$APKSIGNER" verify --print-certs "dist/greenhouse-$APP_VERSION.apk"
 
+      - name: Check Native Libraries Are Stripped
+        run: |
+          # A library the build could not strip keeps its debug info and makes the APK several times bigger
+          READELF="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          LIBS_DIR="${{ runner.temp }}/apk-libs"
+          unzip -q -o dist/*.apk 'lib/*' -d "$LIBS_DIR"
+          UNSTRIPPED=""
+
+          for LIB in $(find "$LIBS_DIR" -name '*.so'); do
+            if "$READELF" -S "$LIB" | grep -q '\.debug_info'; then
+              UNSTRIPPED="$UNSTRIPPED ${LIB#$LIBS_DIR/}"
+            fi
+          done
+
+          if [ -n "$UNSTRIPPED" ]; then
+            echo "::error::Refusing to publish: native libraries still carry their debug info:$UNSTRIPPED"
+            exit 1
+          fi
+
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:

@@ -31,6 +31,8 @@ android {
     namespace = "org.androidaudioplugin.greenhouse"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
     buildToolsVersion = libs.versions.build.tools.get()
+    // The app strips the native libraries it packages: with the NDK CI installs, not the plugin's default one
+    ndkVersion = libs.versions.ndk.get()
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
