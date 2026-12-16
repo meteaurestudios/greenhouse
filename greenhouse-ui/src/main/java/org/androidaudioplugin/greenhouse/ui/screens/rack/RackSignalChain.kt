@@ -71,6 +71,14 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -165,6 +173,8 @@ private val SWITCH_SEGMENT_SIZE = 33.dp
 private val SWITCH_SEGMENT_CORNER_RADIUS = 9.dp
 private val SWITCH_SEGMENT_SPACING = 2.dp
 private val SWITCH_SEGMENT_PADDING = 12.dp
+// What is left of it on a narrow screen, so the views can still keep Plugin UI centred
+private val SWITCH_SEGMENT_MIN_PADDING = 4.dp
 private val SWITCH_ICON_SPACING = 6.dp
 private val SWITCH_ICON_SIZE = 15.dp
 private val SWITCH_FONT_SIZE = 12.sp
@@ -1028,81 +1038,206 @@ private fun ModeSwitch(
         return
     }
 
-    Row(
+    val density = LocalDensity.current
+    val measurePolicy = remember(density) {
+        with(density) {
+            SwitchSegmentsMeasurePolicy(
+                spacingPx = SWITCH_SEGMENT_SPACING.roundToPx(),
+                paddingPx = SWITCH_SEGMENT_PADDING.roundToPx(),
+                minPaddingPx = SWITCH_SEGMENT_MIN_PADDING.roundToPx()
+            )
+        }
+    }
+
+    Layout(
         modifier = modifier
-            .width(IntrinsicSize.Max)
             .clip(RoundedCornerShape(SWITCH_CORNER_RADIUS))
             .background(StudioSurfaceVariant)
             .padding(SWITCH_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(SWITCH_SEGMENT_SPACING, Alignment.CenterHorizontally)
-    ) {
-        modes.forEach { mode ->
-            val isActive = currentMode == mode
-            val isAvailable = when (mode) {
-                StudioRackViewMode.NATIVE_SURFACE -> slot.hasCustomUi
-                StudioRackViewMode.PRESETS -> slot.presetCount > 1
-                else -> true
-            }
+        measurePolicy = measurePolicy,
+        content = {
+            modes.forEach { mode ->
+                val isActive = currentMode == mode
+                val isAvailable = when (mode) {
+                    StudioRackViewMode.NATIVE_SURFACE -> slot.hasCustomUi
+                    StudioRackViewMode.PRESETS -> slot.presetCount > 1
+                    else -> true
+                }
 
-            // Every view is named; the one shown is raised
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(SWITCH_SEGMENT_SIZE)
-                    .widthIn(min = SWITCH_SEGMENT_SIZE)
-                    .clip(RoundedCornerShape(SWITCH_SEGMENT_CORNER_RADIUS))
-                    .background(
-                        if (isActive) {
-                            StudioSurfaceElevated
+                // Every view is named; the one shown is raised
+                Row(
+                    modifier = Modifier
+                        .height(SWITCH_SEGMENT_SIZE)
+                        .widthIn(min = SWITCH_SEGMENT_SIZE)
+                        .clip(RoundedCornerShape(SWITCH_SEGMENT_CORNER_RADIUS))
+                        .background(
+                            if (isActive) {
+                                StudioSurfaceElevated
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .alpha(
+                            if (isAvailable) {
+                                1f
+                            } else {
+                                UNAVAILABLE_VIEW_ALPHA
+                            }
+                        )
+                        .clickable(
+                            enabled = isAvailable,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onModeSelected(mode) }
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SWITCH_ICON_SPACING, Alignment.CenterHorizontally)
+                ) {
+                    Icon(
+                        imageVector = modeIcon(mode),
+                        contentDescription = mode.title,
+                        tint = if (isActive) {
+                            accent
                         } else {
-                            Color.Transparent
-                        }
+                            TextMuted
+                        },
+                        modifier = Modifier.size(SWITCH_ICON_SIZE)
                     )
-                    .alpha(
-                        if (isAvailable) {
-                            1f
-                        } else {
-                            UNAVAILABLE_VIEW_ALPHA
-                        }
-                    )
-                    .clickable(
-                        enabled = isAvailable,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { onModeSelected(mode) }
-                    )
-                    .padding(horizontal = SWITCH_SEGMENT_PADDING),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SWITCH_ICON_SPACING, Alignment.CenterHorizontally)
-            ) {
-                Icon(
-                    imageVector = modeIcon(mode),
-                    contentDescription = mode.title,
-                    tint = if (isActive) {
-                        accent
-                    } else {
-                        TextMuted
-                    },
-                    modifier = Modifier.size(SWITCH_ICON_SIZE)
-                )
 
-                Text(
-                    text = if (mode == StudioRackViewMode.PRESETS && isAvailable) {
-                        "${mode.title} · ${slot.presetCount}"
-                    } else {
-                        mode.title
-                    },
-                    fontSize = SWITCH_FONT_SIZE,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isActive) {
-                        TextPrimary
-                    } else {
-                        TextSecondary
-                    },
-                    maxLines = 1,
-                    softWrap = false
-                )
+                    Text(
+                        text = if (mode == StudioRackViewMode.PRESETS && isAvailable) {
+                            "${mode.title} · ${slot.presetCount}"
+                        } else {
+                            mode.title
+                        },
+                        fontSize = SWITCH_FONT_SIZE,
+                        fontWeight = FontWeight.Medium,
+                        color = if (isActive) {
+                            TextPrimary
+                        } else {
+                            TextSecondary
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
+    )
+}
+
+/**
+ * Lays the view switch's segments out in a row, each with its label centred and [paddingPx] on either side.
+ * They are of equal width, as wide as the widest, when that fits. On a narrower screen each is as wide as its
+ * label or its mirror's on the other side, whichever is wider, and they share what is left, so the middle one
+ * stays centred: the padding shrinks first, down to [minPaddingPx]. Only when that does not fit does each keep
+ * just its own label's room, and when even that does not, they are narrowed in proportion.
+ */
+private class SwitchSegmentsMeasurePolicy(
+    private val spacingPx: Int,
+    private val paddingPx: Int,
+    private val minPaddingPx: Int
+) : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val count = measurables.size
+
+        if (count == 0) {
+            return layout(constraints.minWidth, constraints.minHeight) {}
+        }
+
+        val totalSpacing = spacingPx * (count - 1)
+        // What each label (with its icon) needs, without the padding
+        val contentWidths = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val widest = contentWidths.max()
+        val available = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - totalSpacing).coerceAtLeast(0)
+        } else {
+            Int.MAX_VALUE
+        }
+        val wanted = (constraints.minWidth - totalSpacing).coerceAtLeast(0)
+        val minPaddingTotal = 2 * minPaddingPx * count
+        // Each segment as wide as its mirror on the other side, so the middle one stays centred
+        val mirroredWidths = contentWidths.mapIndexed { index, width -> maxOf(width, contentWidths[count - 1 - index]) }
+        val mirroredTotal = mirroredWidths.sum()
+        val contentTotal = contentWidths.sum()
+
+        val widths = if ((widest + 2L * paddingPx) * count <= available) {
+            // Equal widths, stretched to fill the width the switch is given; what does not divide goes to the middle
+            val equalWidths = List(count) { widest + 2 * paddingPx }
+            sharedOut(equalWidths, (wanted - equalWidths.sum()).coerceAtLeast(0), keepsMirror = true)
+        } else if (mirroredTotal.toLong() + minPaddingTotal <= available) {
+            sharedOut(mirroredWidths, available - mirroredTotal, keepsMirror = true)
+        } else if (contentTotal.toLong() + minPaddingTotal <= available) {
+            sharedOut(contentWidths, available - contentTotal, keepsMirror = false)
+        } else {
+            val withPadding = contentWidths.map { it + 2 * minPaddingPx }
+            val total = withPadding.sum()
+            withPadding.map { width -> (width.toLong() * available / total).toInt() }
+        }
+
+        val placeables = measurables.mapIndexed { index, measurable ->
+            measurable.measure(Constraints.fixedWidth(widths[index]).copy(maxHeight = constraints.maxHeight))
+        }
+        val width = (widths.sum() + totalSpacing).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = placeables.maxOf { it.height }.coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        return layout(width, height) {
+            var x = 0
+
+            placeables.forEach { placeable ->
+                placeable.placeRelative(x, (height - placeable.height) / 2)
+                x += placeable.width + spacingPx
+            }
+        }
+    }
+
+    /**
+     * Adds [extra] to [widths] in equal shares. What does not divide goes to the middle when [keepsMirror],
+     * so the sides stay alike, and else to the first segments.
+     */
+    private fun sharedOut(widths: List<Int>, extra: Int, keepsMirror: Boolean): List<Int> {
+        val count = widths.size
+        val share = extra / count
+        val remainder = extra % count
+        val middle = count / 2
+
+        return widths.mapIndexed { index, width ->
+            width + share + when {
+                !keepsMirror -> if (index < remainder) {
+                    1
+                } else {
+                    0
+                }
+                count % 2 == 1 && index == middle -> remainder
+                count % 2 == 0 && (index == middle || index == middle - 1) -> remainder / 2
+                else -> 0
+            }
+        }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        if (measurables.isEmpty()) {
+            return 0
+        }
+
+        val widest = measurables.maxOf { it.maxIntrinsicWidth(height) }
+
+        return (widest + 2 * paddingPx) * measurables.size + spacingPx * (measurables.size - 1)
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int {
+        if (measurables.isEmpty()) {
+            return 0
+        }
+
+        return measurables.sumOf { it.minIntrinsicWidth(height) + 2 * minPaddingPx } + spacingPx * (measurables.size - 1)
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
+        return measurables.maxOfOrNull { it.maxIntrinsicHeight(Constraints.Infinity) } ?: 0
+    }
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
+        return measurables.maxOfOrNull { it.minIntrinsicHeight(Constraints.Infinity) } ?: 0
     }
 }
