@@ -46,11 +46,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode Release Keystore (if secret present)
-        if: env.KEYSTORE_BASE64 != ''
+      - name: Decode Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is missing: refusing to publish an unsigned release"
+            exit 1
+          fi
           echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/release.jks"
 
       - name: Grant execute permission for gradlew
@@ -60,6 +63,9 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME#release/}"
           echo "RELEASE_TAG=$VERSION" >> $GITHUB_ENV
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest
 
       - name: Build Release APK
         env:
@@ -74,6 +80,9 @@ jobs:
           APP_VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           mkdir -p dist
           cp app/build/outputs/apk/release/*.apk "dist/greenhouse-$APP_VERSION.apk"
+          # The runner image ships several build-tools versions: use the newest apksigner
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --print-certs "dist/greenhouse-$APP_VERSION.apk"
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
