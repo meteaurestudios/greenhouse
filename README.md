@@ -5,7 +5,7 @@
 **Greenhouse** is an open-source Android host application for testing and playing **[Audio Plugins for Android (AAP)](https://github.com/atsushieno/aap-core)** in real time.
 
 <p align="center">
-  <img src="./docs/images/greenhouse.png" alt="Greenhouse Screenshot" width="360" />
+  <img src="./docs/images/greenhouse.webp" alt="Greenhouse Screenshot" width="360" />
 </p>
 
 ---
